@@ -434,6 +434,44 @@ namespace
     static_assert(is_same_v<json_schema_type<duration<double>>, json_number_schema>);
     static_assert(is_same_v<json_schema_type<optional<seconds>>, json_optional_schema<seconds>>);
 
+    //Owns its string form, so it travels as a string
+    struct text_label
+    {
+      string text;
+
+      string to_string() const { return text; }
+
+      static optional<text_label> from_string(string_view value)
+      {
+        if (value.empty()) return nullopt;
+        return text_label{ string(value) };
+      }
+
+      bool operator==(const text_label&) const = default;
+    };
+
+    struct tagged_record
+    {
+      static json_object_descriptor<tagged_record> json_description;
+
+      uuid id;
+      uuid parent;
+      optional<uuid> origin;
+      text_label label;
+    };
+
+    json_object_descriptor<tagged_record> tagged_record::json_description = describe_json_object<tagged_record>({
+      { &tagged_record::id,     "id",     {.is_required = true, .schema = {.description = "identity"}} },
+      { &tagged_record::parent, "parent", {.is_required = false} },
+      { &tagged_record::origin, "origin", {.is_required = false} },
+      { &tagged_record::label,  "label",  {.is_required = false, .schema = {.pattern = "^[a-z]+$"}} }
+      });
+
+    static_assert(json_converter<json_serializer<uuid>, uuid>);
+    static_assert(is_same_v<json_schema_type<uuid>, json_uuid_schema>);
+    static_assert(is_same_v<json_schema_type<optional<uuid>>, json_optional_schema<uuid>>);
+    static_assert(is_same_v<json_schema_type<text_label>, json_string_schema>);
+
     static_assert(json_converter<json_serializer<system_clock::time_point>, system_clock::time_point>);
     static_assert(json_converter<json_serializer<utc_time<milliseconds>>, utc_time<milliseconds>>);
     static_assert(json_converter<json_serializer<sys_days>, sys_days>);
@@ -2036,6 +2074,87 @@ namespace Axodox::Common::Tests
       Assert::IsTrue(bool(validate(R"({"start":"2026-11-29T14:00:00Z","length":1500})")), L"valid duration rejected");
       Assert::AreEqual<string>("'length': Must be at least 0.", validate(R"({"start":"2026-11-29T14:00:00Z","length":-1})").error());
       Assert::AreEqual<string>("'length': Must be a number.", validate(R"({"start":"2026-11-29T14:00:00Z","length":"1500"})").error());
+    }
+
+    TEST_METHOD(TestUuidRoundTrip)
+    {
+      uuid id{ "01234567-89AB-CDEF-0123-456789ABCDEF" };
+      Assert::AreEqual<string>(R"("01234567-89ab-cdef-0123-456789abcdef")", stringify_json(id), L"uuid is not written in lowercase");
+
+      auto parsed = try_parse_json<uuid>(R"("01234567-89ab-cdef-0123-456789abcdef")");
+      Assert::IsTrue(parsed.has_value(), L"uuid not parsed");
+      Assert::IsTrue(id == *parsed, L"uuid changed in the round trip");
+    }
+
+    TEST_METHOD(TestUuidRejectsInvalidJson)
+    {
+      Assert::IsFalse(try_parse_json<uuid>(R"("not-a-uuid")").has_value(), L"text accepted as a uuid");
+      Assert::IsFalse(try_parse_json<uuid>(R"("0123456789abcdef0123456789abcdef")").has_value(), L"uuid without hyphens accepted");
+      Assert::IsFalse(try_parse_json<uuid>("12").has_value(), L"number accepted as a uuid");
+      Assert::IsFalse(try_parse_json<uuid>("null").has_value(), L"null accepted as a uuid");
+
+      uuid value;
+      Assert::IsFalse(json_serializer<uuid>::from_json(nullptr, value), L"missing json accepted");
+    }
+
+    TEST_METHOD(TestNilUuidIsDefault)
+    {
+      Assert::IsTrue(json_serializer<uuid>::is_default(uuid{}), L"nil uuid is not default");
+      Assert::IsFalse(json_serializer<uuid>::is_default(uuid{ "00000000-0000-0000-0000-000000000001" }), L"non-nil uuid is default");
+
+      //A nil uuid which is not required is left out, a required one is written
+      tagged_record source;
+      Assert::AreEqual<string>(R"({"id":"00000000-0000-0000-0000-000000000000"})", stringify_json(source));
+    }
+
+    TEST_METHOD(TestUuidProperties)
+    {
+      tagged_record source;
+      source.id = uuid{ "01234567-89ab-cdef-0123-456789abcdef" };
+      source.parent = uuid{ "fedcba98-7654-3210-fedc-ba9876543210" };
+      source.origin = uuid{ "00000000-0000-0000-0000-000000000000" };
+      source.label = { "draft" };
+
+      auto parsed = try_parse_json<tagged_record>(stringify_json(source));
+      Assert::IsTrue(parsed.has_value(), L"object not parsed");
+      Assert::IsTrue(source.id == parsed->id);
+      Assert::IsTrue(source.parent == parsed->parent);
+      Assert::IsTrue(source.origin == parsed->origin, L"engaged optional holding the nil uuid was lost");
+      Assert::IsTrue(source.label == parsed->label);
+    }
+
+    TEST_METHOD(TestUuidSchema)
+    {
+      auto schema = tagged_record::json_description.to_json();
+      auto* properties = as_object(as_object(schema)->at("properties"));
+
+      auto* id = as_object(properties->at("id"));
+      Assert::AreEqual<string>("string", id->get_value<string>("type"));
+      Assert::AreEqual<string>("uuid", id->get_value<string>("format"));
+      Assert::AreEqual<string>("identity", id->get_value<string>("description"));
+
+      auto* origin = as_object(properties->at("origin"));
+      Assert::IsTrue(origin->get_value<vector<string>>("type") == vector<string>{ "string", "null" });
+      Assert::AreEqual<string>("uuid", origin->get_value<string>("format"));
+
+      auto* label = as_object(properties->at("label"));
+      Assert::AreEqual<string>("string", label->get_value<string>("type"));
+      Assert::AreEqual<string>("^[a-z]+$", label->get_value<string>("pattern"));
+    }
+
+    TEST_METHOD(TestUuidSchemaValidation)
+    {
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<tagged_record>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"id":"01234567-89AB-cdef-0123-456789abcdef","origin":null,"label":"draft"})")), L"valid object rejected");
+      Assert::AreEqual<string>("'id': Must be a UUID, such as 01234567-89ab-cdef-0123-456789abcdef.", validate(R"({"id":"01234567"})").error());
+      Assert::AreEqual<string>("'origin': Must be a UUID, such as 01234567-89ab-cdef-0123-456789abcdef.", validate(R"({"id":"01234567-89ab-cdef-0123-456789abcdef","origin":"none"})").error());
+      Assert::AreEqual<string>("'id': Must be a string.", validate(R"({"id":12})").error());
+      Assert::AreEqual<string>("'label': Must match the pattern ^[a-z]+$.", validate(R"({"id":"01234567-89ab-cdef-0123-456789abcdef","label":"Draft 2"})").error());
     }
 
     TEST_METHOD(TestTimePointSchema)

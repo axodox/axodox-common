@@ -221,6 +221,27 @@ namespace Axodox::Json
     return value.empty();
   }
 
+  Infrastructure::value_ptr<json_value> json_serializer<Infrastructure::uuid>::to_json(const Infrastructure::uuid& value)
+  {
+    return make_value<json_string>(value.to_string());
+  }
+
+  bool json_serializer<Infrastructure::uuid>::from_json(const json_value* json, Infrastructure::uuid& value)
+  {
+    if (!json || json->type() != json_type::string) return false;
+
+    auto result = uuid::from_string(static_cast<const json_string*>(json)->value);
+    if (!result) return false;
+
+    value = *result;
+    return true;
+  }
+
+  bool json_serializer<Infrastructure::uuid>::is_default(const Infrastructure::uuid& value)
+  {
+    return value == uuid{};
+  }
+
   Infrastructure::value_ptr<json_value> json_serializer<std::chrono::system_clock::time_point>::to_json(std::chrono::system_clock::time_point value)
   {
     return make_value<json_string>(to_string(value));

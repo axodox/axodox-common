@@ -528,8 +528,26 @@ namespace Axodox::Json
     }
   };
 
+  //A uuid, written as its hyphenated hexadecimal string such as 01234567-89ab-cdef-0123-456789abcdef.
+  struct json_uuid_schema : public json_type_schema<json_uuid_schema, json_type::string>
+  {
+    const char* description = nullptr;
+
+    void populate_schema(json_object& schema) const
+    {
+      if (description) schema.set_value("description", description);
+      schema.set_value("format", "uuid");
+    }
+
+    Infrastructure::expected<> validate_value(const json_value& value) const
+    {
+      if (Infrastructure::uuid::from_string(static_cast<const json_string&>(value).value)) return {};
+      return Infrastructure::unexpected("Must be a UUID, such as 01234567-89ab-cdef-0123-456789abcdef.");
+    }
+  };
+
   template<typename item_t>
-  struct json_array_schema :public json_type_schema<json_array_schema<item_t>, json_type::array>
+  struct json_array_schema : public json_type_schema<json_array_schema<item_t>, json_type::array>
   {
     const char* description = nullptr;
     std::optional<int32_t> min_items;
@@ -723,6 +741,19 @@ namespace Axodox::Json
   struct json_type_metadata<std::string>
   {
     using type = json_string_schema;
+  };
+
+  //Types which own their string form travel as strings, a pattern or format can be given in the property schema
+  template<Infrastructure::supports_to_from_string value_t>
+  struct json_type_metadata<value_t>
+  {
+    using type = json_string_schema;
+  };
+
+  template<>
+  struct json_type_metadata<Infrastructure::uuid>
+  {
+    using type = json_uuid_schema;
   };
 
   template<typename value_t>

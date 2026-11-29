@@ -2,6 +2,7 @@
 #include "JsonValue.h"
 #include "Infrastructure/Concepts.h"
 #include "Infrastructure/Time.h"
+#include "Infrastructure/Uuid.h"
 
 namespace Axodox::Json
 {
@@ -74,6 +75,17 @@ namespace Axodox::Json
       //The type owns its string form, so ask it rather than guessing from the C++ value.
       return value.to_string().empty();
     }
+  };
+
+  //A uuid travels as its hyphenated hexadecimal string, such as "01234567-89ab-cdef-0123-456789abcdef".
+  template <>
+  struct AXODOX_COMMON_API json_serializer<Infrastructure::uuid>
+  {
+    static Infrastructure::value_ptr<json_value> to_json(const Infrastructure::uuid& value);
+    static bool from_json(const json_value* json, Infrastructure::uuid& value);
+
+    //The nil uuid, which is all zeros and is what a default constructed uuid holds.
+    static bool is_default(const Infrastructure::uuid& value);
   };
 
   //Time points travel as RFC 3339 date-time strings in UTC, such as "2026-11-29T14:05:30.123Z".
