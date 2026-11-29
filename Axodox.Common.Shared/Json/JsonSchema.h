@@ -783,8 +783,8 @@ namespace Axodox::Json
     using type = json_optional_schema<typename value_t::value_type>;
   };
 
-  template<>
-  struct json_type_metadata<std::chrono::system_clock::time_point>
+  template<Infrastructure::calendar_time_point value_t>
+  struct json_type_metadata<value_t>
   {
     using type = json_date_time_schema;
   };

@@ -417,8 +417,8 @@ namespace
       static json_object_descriptor<timed_event> json_description;
 
       system_clock::time_point start;
-      system_clock::time_point end;
-      optional<system_clock::time_point> cancelled;
+      utc_time<milliseconds> end;
+      optional<sys_seconds> cancelled;
     };
 
     json_object_descriptor<timed_event> timed_event::json_description = describe_json_object<timed_event>({
@@ -428,7 +428,14 @@ namespace
       });
 
     static_assert(json_converter<json_serializer<system_clock::time_point>, system_clock::time_point>);
+    static_assert(json_converter<json_serializer<utc_time<milliseconds>>, utc_time<milliseconds>>);
+    static_assert(json_converter<json_serializer<sys_days>, sys_days>);
+    static_assert(json_converter<json_serializer<file_clock::time_point>, file_clock::time_point>);
+    static_assert(json_converter<json_serializer<time_point<system_clock, duration<double>>>, time_point<system_clock, duration<double>>>);
+    static_assert(!json_converter<json_serializer<steady_clock::time_point>, steady_clock::time_point>, "the steady clock has no calendar");
+    static_assert(!json_converter<json_serializer<local_seconds>, local_seconds>, "a local time has no offset");
     static_assert(is_same_v<json_schema_type<system_clock::time_point>, json_date_time_schema>);
+    static_assert(is_same_v<json_schema_type<utc_time<milliseconds>>, json_date_time_schema>);
 
     static_assert(json_converter<json_serializer<string>, string>);
     static_assert(json_converter<json_serializer<optional<int>>, optional<int>>);
@@ -1885,7 +1892,7 @@ namespace Axodox::Common::Tests
       auto text = stringify_json(source);
       Assert::AreEqual<string>(R"({"start":"2026-11-29T14:00:00Z"})", text);
 
-      source.end = sys_days{ 2026y / November / 29 } + 16h;
+      source.end = clock_cast<utc_clock>(sys_days{ 2026y / November / 29 } + 16h + 250ms);
       source.cancelled = sys_days{ 2026y / November / 28 };
       text = stringify_json(source);
 
@@ -1894,6 +1901,56 @@ namespace Axodox::Common::Tests
       Assert::IsTrue(source.start == parsed->start);
       Assert::IsTrue(source.end == parsed->end);
       Assert::IsTrue(source.cancelled == parsed->cancelled);
+    }
+
+    TEST_METHOD(TestOtherClocksAreConvertedToUtc)
+    {
+      //The UTC clock counts leap seconds, so its value differs from the system time, but the text must not
+      auto systemTime = sys_days{ 2026y / November / 29 } + 14h + 5min + 30s + 123ms;
+      auto utcTime = clock_cast<utc_clock>(systemTime);
+      Assert::AreNotEqual(systemTime.time_since_epoch().count(), utcTime.time_since_epoch().count());
+      Assert::AreEqual<string>(R"("2026-11-29T14:05:30.123Z")", stringify_json(utcTime));
+
+      auto parsedUtc = try_parse_json<utc_time<milliseconds>>(R"("2026-11-29T15:05:30.123+01:00")");
+      Assert::IsTrue(parsedUtc.has_value(), L"utc time not parsed");
+      Assert::IsTrue(utcTime == *parsedUtc, L"utc time changed in the round trip");
+
+      file_clock::time_point fileTime = clock_cast<file_clock>(systemTime);
+      Assert::AreEqual<string>(R"("2026-11-29T14:05:30.123Z")", stringify_json(fileTime));
+      Assert::IsTrue(fileTime == try_parse_json<file_clock::time_point>(R"("2026-11-29T14:05:30.123Z")"), L"file time changed in the round trip");
+    }
+
+    TEST_METHOD(TestOtherPrecisionsAreTruncated)
+    {
+      auto midnight = sys_days{ 2026y / November / 29 };
+
+      //Coarser types are written at their own precision and read truncated to it
+      Assert::AreEqual<string>(R"("2026-11-29T00:00:00Z")", stringify_json(midnight));
+      Assert::IsTrue(sys_days{ 2026y / November / 30 } == try_parse_json<sys_days>(R"("2026-11-29T23:00:00-02:00")"), L"day of the UTC time");
+      Assert::IsTrue(sys_days{ 1969y / December / 31 } == try_parse_json<sys_days>(R"("1969-12-31T23:59:59Z")"), L"truncation before the epoch");
+
+      //Finer types go through the system clock, so they are limited to its precision
+      Assert::AreEqual<string>(R"("2026-11-29T00:00:00.0000001Z")", stringify_json(sys_time<nanoseconds>(midnight) + 150ns));
+      Assert::AreEqual<string>(R"("1969-12-31T23:59:59.9999998Z")", stringify_json(sys_time<nanoseconds>(-150ns)), L"truncation before the epoch");
+      Assert::IsTrue(sys_time<nanoseconds>(midnight) + 123456700ns == try_parse_json<sys_time<nanoseconds>>(R"("2026-11-29T00:00:00.123456789Z")"));
+
+      //Floating point time points take the value as it is
+      auto floating = try_parse_json<time_point<system_clock, duration<double>>>(R"("1970-01-01T00:00:01.25Z")");
+      Assert::IsTrue(floating.has_value(), L"floating point time point not parsed");
+      Assert::AreEqual(1.25, floating->time_since_epoch().count());
+      Assert::AreEqual<string>(R"("1970-01-01T00:00:01.25Z")", stringify_json(*floating));
+    }
+
+    TEST_METHOD(TestTimesOutsideTheRangeOfTheTypeAreRejected)
+    {
+      //Nanoseconds in 64 bits span the years 1677 to 2262
+      Assert::IsFalse(try_parse_json<sys_time<nanoseconds>>(R"("9999-12-31T23:59:59Z")").has_value(), L"time after the range accepted");
+      Assert::IsFalse(try_parse_json<sys_time<nanoseconds>>(R"("1000-01-01T00:00:00Z")").has_value(), L"time before the range accepted");
+      Assert::IsTrue(try_parse_json<sys_time<nanoseconds>>(R"("2262-01-01T00:00:00Z")").has_value(), L"time inside the range rejected");
+
+      //Wrong json is rejected like for the system clock
+      Assert::IsFalse(try_parse_json<utc_seconds>("1795961130").has_value(), L"number accepted as a time point");
+      Assert::IsTrue(json_serializer<utc_seconds>::is_default({}));
     }
 
     TEST_METHOD(TestTimePointSchema)

@@ -87,4 +87,40 @@ namespace Axodox::Json
     //The epoch, which a value initialized time point holds.
     static bool is_default(std::chrono::system_clock::time_point value);
   };
+
+  //Time points of other clocks and precisions, such as std::chrono::utc_time<std::chrono::milliseconds>, are
+  //converted to and from the system clock. Both directions truncate to the coarser of the two precisions,
+  //and a time outside the range of the type is rejected when reading.
+  template <Infrastructure::calendar_time_point value_t>
+  struct json_serializer<value_t>
+  {
+    using system_time_point = std::chrono::system_clock::time_point;
+    using target_clock = typename value_t::clock;
+    using target_duration = typename value_t::duration;
+
+    static Infrastructure::value_ptr<json_value> to_json(const value_t& value)
+    {
+      auto time = std::chrono::floor<system_time_point::duration>(std::chrono::clock_cast<std::chrono::system_clock>(value));
+      return json_serializer<system_time_point>::to_json(time);
+    }
+
+    static bool from_json(const json_value* json, value_t& value)
+    {
+      system_time_point time;
+      if (!json_serializer<system_time_point>::from_json(json, time)) return false;
+
+      //Check the range in floating point, which cannot overflow
+      using range_duration = std::chrono::duration<double>;
+      auto rangeTime = std::chrono::clock_cast<target_clock>(std::chrono::time_point_cast<range_duration>(time)).time_since_epoch();
+      if (rangeTime < range_duration(target_duration::min()) || rangeTime > range_duration(target_duration::max())) return false;
+
+      value = std::chrono::floor<target_duration>(std::chrono::clock_cast<target_clock>(time));
+      return true;
+    }
+
+    static bool is_default(const value_t& value)
+    {
+      return value == value_t{};
+    }
+  };
 }
