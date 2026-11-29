@@ -467,6 +467,28 @@ namespace
       { &tagged_record::label,  "label",  {.is_required = false, .schema = {.pattern = "^[a-z]+$"}} }
       });
 
+    //Byte buffers without a converter, which are base64 by default
+    struct default_blob
+    {
+      static json_object_descriptor<default_blob> json_description;
+
+      vector<uint8_t> data;
+      optional<vector<uint8_t>> extra;
+      vector<vector<uint8_t>> chunks;
+    };
+
+    json_object_descriptor<default_blob> default_blob::json_description = describe_json_object<default_blob>({
+      { &default_blob::data,   "data",   {.is_required = true, .schema = {.description = "payload"}} },
+      { &default_blob::extra,  "extra",  {.is_required = false} },
+      { &default_blob::chunks, "chunks", {.is_required = false} }
+      });
+
+    static_assert(json_converter<json_serializer<vector<uint8_t>>, vector<uint8_t>>);
+    static_assert(is_same_v<json_schema_type<vector<uint8_t>>, json_base64_schema>);
+    static_assert(is_same_v<json_type_metadata<vector<uint8_t>>::type, json_base64_schema>);
+    static_assert(is_same_v<json_schema_type<optional<vector<uint8_t>>>, json_optional_schema<vector<uint8_t>>>);
+    static_assert(is_same_v<json_schema_type<vector<int8_t>>, json_array_schema<int8_t>>, "only unsigned bytes are base64");
+
     static_assert(json_converter<json_serializer<uuid>, uuid>);
     static_assert(is_same_v<json_schema_type<uuid>, json_uuid_schema>);
     static_assert(is_same_v<json_schema_type<optional<uuid>>, json_optional_schema<uuid>>);
@@ -1883,12 +1905,13 @@ namespace Axodox::Common::Tests
     {
       static_assert(is_same_v<json_schema_type<int, not_available_converter>, json_string_schema>);
       static_assert(is_same_v<json_schema_type<int>, json_number_schema>);
-      static_assert(is_same_v<json_schema_type<vector<uint8_t>, json_base64_converter>, json_string_schema>);
+      //A converter which keeps the json form of the type needs no schema of its own
+      static_assert(is_same_v<json_schema_type<vector<uint8_t>, json_base64_converter>, json_base64_schema>);
 
       //The schema describes the json form the converter writes, not the C++ type of the field.
-      auto schema = binary_blob::json_description.to_json();
+      auto schema = json_object_schema<custom_converter_defaults_object>{}.to_json();
       auto* properties = as_object(as_object(schema)->at("properties"));
-      Assert::AreEqual<string>("string", as_object(properties->at("data"))->get_value<string>("type"));
+      Assert::AreEqual<string>("string", as_object(properties->at("quantity"))->get_value<string>("type"));
 
       auto validate = [](string text) {
         string_view view = text;
@@ -2074,6 +2097,93 @@ namespace Axodox::Common::Tests
       Assert::IsTrue(bool(validate(R"({"start":"2026-11-29T14:00:00Z","length":1500})")), L"valid duration rejected");
       Assert::AreEqual<string>("'length': Must be at least 0.", validate(R"({"start":"2026-11-29T14:00:00Z","length":-1})").error());
       Assert::AreEqual<string>("'length': Must be a number.", validate(R"({"start":"2026-11-29T14:00:00Z","length":"1500"})").error());
+    }
+
+    TEST_METHOD(TestByteVectorIsBase64ByDefault)
+    {
+      vector<uint8_t> data{ 'f', 'o', 'o' };
+      Assert::AreEqual<string>(R"("Zm9v")", stringify_json(data));
+      Assert::AreEqual<string>(R"("")", stringify_json(vector<uint8_t>{}));
+
+      auto parsed = try_parse_json<vector<uint8_t>>(R"("Zm9v")");
+      Assert::IsTrue(parsed.has_value(), L"base64 not parsed");
+      Assert::IsTrue(data == *parsed, L"bytes changed in the round trip");
+
+      Assert::IsFalse(try_parse_json<vector<uint8_t>>("[102,111,111]").has_value(), L"array of numbers accepted");
+      Assert::IsFalse(try_parse_json<vector<uint8_t>>(R"("Zm9v!")").has_value(), L"invalid base64 accepted");
+
+      //Other element types are still arrays
+      Assert::AreEqual<string>("[1,2]", stringify_json(vector<int8_t>{ 1, 2 }));
+      Assert::AreEqual<string>("[1,2]", stringify_json(vector<uint16_t>{ 1, 2 }));
+    }
+
+    TEST_METHOD(TestByteVectorsNestInsideOtherTypes)
+    {
+      vector<vector<uint8_t>> chunks{ { 'f', 'o', 'o' }, { 'b', 'a', 'r' } };
+      Assert::AreEqual<string>(R"(["Zm9v","YmFy"])", stringify_json(chunks));
+      Assert::IsTrue(chunks == try_parse_json<vector<vector<uint8_t>>>(R"(["Zm9v","YmFy"])"));
+
+      map<string, vector<uint8_t>> named{ { "a", { 'f', 'o', 'o' } } };
+      Assert::AreEqual<string>(R"({"a":"Zm9v"})", stringify_json(named));
+      Assert::IsTrue(named == try_parse_json<map<string, vector<uint8_t>>>(R"({"a":"Zm9v"})"));
+
+      optional<vector<uint8_t>> maybe{ vector<uint8_t>{ 'f', 'o', 'o' } };
+      Assert::AreEqual<string>(R"("Zm9v")", stringify_json(maybe));
+    }
+
+    TEST_METHOD(TestByteVectorProperties)
+    {
+      default_blob source;
+      Assert::AreEqual<string>(R"({"data":""})", stringify_json(source), L"empty buffers which are not required are left out");
+
+      source.data = { 0x00, 0x01, 0xfe, 0xff };
+      source.extra = vector<uint8_t>{ 'f', 'o', 'o' };
+      source.chunks = { { 'b', 'a', 'r' } };
+
+      auto parsed = try_parse_json<default_blob>(stringify_json(source));
+      Assert::IsTrue(parsed.has_value(), L"object not parsed");
+      Assert::IsTrue(source.data == parsed->data);
+      Assert::IsTrue(source.extra == parsed->extra);
+      Assert::IsTrue(source.chunks == parsed->chunks);
+    }
+
+    TEST_METHOD(TestBase64Schema)
+    {
+      auto schema = default_blob::json_description.to_json();
+      auto* properties = as_object(as_object(schema)->at("properties"));
+
+      auto* data = as_object(properties->at("data"));
+      Assert::AreEqual<string>("string", data->get_value<string>("type"));
+      Assert::AreEqual<string>("base64", data->get_value<string>("contentEncoding"));
+      Assert::AreEqual<string>("payload", data->get_value<string>("description"));
+
+      auto* extra = as_object(properties->at("extra"));
+      Assert::IsTrue(extra->get_value<vector<string>>("type") == vector<string>{ "string", "null" });
+      Assert::AreEqual<string>("base64", extra->get_value<string>("contentEncoding"));
+
+      auto* chunks = as_object(properties->at("chunks"));
+      Assert::AreEqual<string>("array", chunks->get_value<string>("type"));
+      Assert::AreEqual<string>("base64", as_object(chunks->at("items"))->get_value<string>("contentEncoding"));
+
+      //The converter writes the same form, so it gets the same schema
+      auto blobSchema = binary_blob::json_description.to_json();
+      auto* blobData = as_object(as_object(as_object(blobSchema)->at("properties"))->at("data"));
+      Assert::AreEqual<string>("base64", blobData->get_value<string>("contentEncoding"));
+    }
+
+    TEST_METHOD(TestBase64SchemaValidation)
+    {
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<default_blob>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"data":"Zm9v","extra":null,"chunks":["YmFy",""]})")), L"valid object rejected");
+      Assert::AreEqual<string>("'data': Must be base64 encoded data.", validate(R"({"data":"Zm9v!"})").error());
+      Assert::AreEqual<string>("'data': Must be a string.", validate(R"({"data":[1,2,3]})").error());
+      Assert::AreEqual<string>("'extra': Must be base64 encoded data.", validate(R"({"data":"","extra":"???"})").error());
+      Assert::AreEqual<string>("'chunks': Item 1: Must be base64 encoded data.", validate(R"({"data":"","chunks":["YmFy","Y"]})").error());
     }
 
     TEST_METHOD(TestUuidRoundTrip)

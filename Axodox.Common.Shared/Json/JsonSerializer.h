@@ -254,16 +254,17 @@ namespace Axodox::Json
     }
   };
 
-  struct json_string_schema;
-
   struct AXODOX_COMMON_API json_base64_converter
   {
-    using json_schema_type = json_string_schema;
-
     static Infrastructure::value_ptr<json_value> to_json(const std::vector<uint8_t>& value);
 
     static bool from_json(const json_value* json, std::vector<uint8_t>& value);
 
     static bool is_default(const std::vector<uint8_t>& value);
   };
+
+  //Byte buffers travel as base64 strings rather than arrays of numbers, the same as with json_base64_converter.
+  template <>
+  struct json_serializer<std::vector<uint8_t>> : public json_base64_converter
+  { };
 }

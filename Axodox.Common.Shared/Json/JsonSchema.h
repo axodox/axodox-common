@@ -2,6 +2,7 @@
 #include "Infrastructure/VoidPtr.h"
 #include "Infrastructure/NamedEnum.h"
 #include "Infrastructure/Expected.h"
+#include "Infrastructure/Text.h"
 #include "JsonSerializer.h"
 
 namespace Axodox::Json
@@ -546,6 +547,25 @@ namespace Axodox::Json
     }
   };
 
+  //Binary data, written as a standard (RFC 4648) base64 string.
+  struct json_base64_schema : public json_type_schema<json_base64_schema, json_type::string>
+  {
+    const char* description = nullptr;
+
+    void populate_schema(json_object& schema) const
+    {
+      if (description) schema.set_value("description", description);
+      schema.set_value("contentEncoding", "base64");
+    }
+
+    Infrastructure::expected<> validate_value(const json_value& value) const
+    {
+      std::vector<uint8_t> data;
+      if (Infrastructure::try_decode_base64(static_cast<const json_string&>(value).value, data)) return {};
+      return Infrastructure::unexpected("Must be base64 encoded data.");
+    }
+  };
+
   template<typename item_t>
   struct json_array_schema : public json_type_schema<json_array_schema<item_t>, json_type::array>
   {
@@ -760,6 +780,12 @@ namespace Axodox::Json
   struct json_type_metadata<std::vector<value_t>>
   {
     using type = json_array_schema<value_t>;
+  };
+
+  template<>
+  struct json_type_metadata<std::vector<uint8_t>>
+  {
+    using type = json_base64_schema;
   };
 
   template<>
