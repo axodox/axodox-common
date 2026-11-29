@@ -15,7 +15,10 @@ namespace Axodox::Json
   {
     if (isfinite(value))
     {
-      stream.write(setprecision(numeric_limits<double>::digits10), value);
+      //The shortest text which reads back as the same double, so every integer up to 2^53 is written exactly
+      char buffer[32];
+      auto result = to_chars(begin(buffer), end(buffer), value);
+      stream.write(string_view(buffer, result.ptr));
     }
     else
     {

@@ -419,13 +419,20 @@ namespace
       system_clock::time_point start;
       utc_time<milliseconds> end;
       optional<sys_seconds> cancelled;
+      milliseconds length{};
     };
 
     json_object_descriptor<timed_event> timed_event::json_description = describe_json_object<timed_event>({
       { &timed_event::start,     "start",     {.is_required = true, .schema = {.description = "when it begins"}} },
       { &timed_event::end,       "end",       {.is_required = false} },
-      { &timed_event::cancelled, "cancelled", {.is_required = false} }
+      { &timed_event::cancelled, "cancelled", {.is_required = false} },
+      { &timed_event::length,    "length",    {.is_required = false, .schema = {.description = "in milliseconds", .minimum = 0}} }
       });
+
+    static_assert(json_converter<json_serializer<milliseconds>, milliseconds>);
+    static_assert(is_same_v<json_schema_type<milliseconds>, json_number_schema>);
+    static_assert(is_same_v<json_schema_type<duration<double>>, json_number_schema>);
+    static_assert(is_same_v<json_schema_type<optional<seconds>>, json_optional_schema<seconds>>);
 
     static_assert(json_converter<json_serializer<system_clock::time_point>, system_clock::time_point>);
     static_assert(json_converter<json_serializer<utc_time<milliseconds>>, utc_time<milliseconds>>);
@@ -1894,6 +1901,7 @@ namespace Axodox::Common::Tests
 
       source.end = clock_cast<utc_clock>(sys_days{ 2026y / November / 29 } + 16h + 250ms);
       source.cancelled = sys_days{ 2026y / November / 28 };
+      source.length = 2h;
       text = stringify_json(source);
 
       auto parsed = try_parse_json<timed_event>(text);
@@ -1901,6 +1909,7 @@ namespace Axodox::Common::Tests
       Assert::IsTrue(source.start == parsed->start);
       Assert::IsTrue(source.end == parsed->end);
       Assert::IsTrue(source.cancelled == parsed->cancelled);
+      Assert::IsTrue(source.length == parsed->length);
     }
 
     TEST_METHOD(TestOtherClocksAreConvertedToUtc)
@@ -1951,6 +1960,82 @@ namespace Axodox::Common::Tests
       //Wrong json is rejected like for the system clock
       Assert::IsFalse(try_parse_json<utc_seconds>("1795961130").has_value(), L"number accepted as a time point");
       Assert::IsTrue(json_serializer<utc_seconds>::is_default({}));
+    }
+
+    TEST_METHOD(TestDurationCountsItsOwnUnit)
+    {
+      Assert::AreEqual<string>("1500", stringify_json(1500ms));
+      Assert::AreEqual<string>("90", stringify_json(90s));
+      Assert::AreEqual<string>("1.5", stringify_json(duration<double>(1.5)));
+
+      Assert::IsTrue(1500ms == try_parse_json<milliseconds>("1500"));
+      Assert::IsTrue(-3min == try_parse_json<minutes>("-3"));
+      Assert::IsTrue(duration<double>(2.5) == try_parse_json<duration<double>>("2.5"));
+      Assert::IsTrue(duration<float, milli>(0.25f) == try_parse_json<duration<float, milli>>("0.25"));
+
+      Assert::IsTrue(json_serializer<milliseconds>::is_default(0ms));
+      Assert::IsFalse(json_serializer<milliseconds>::is_default(1ms));
+    }
+
+    TEST_METHOD(TestDurationTruncatesFractions)
+    {
+      Assert::IsTrue(1ms == try_parse_json<milliseconds>("1.9"));
+      Assert::IsTrue(-1ms == try_parse_json<milliseconds>("-1.9"));
+      Assert::IsTrue(duration<uint32_t>(0) == try_parse_json<duration<uint32_t>>("-0.5"), L"truncates to zero before the range check");
+    }
+
+    TEST_METHOD(TestDurationKeepsCountsUpToTheSafeIntegerLimit)
+    {
+      //Json numbers are doubles, which hold every integer up to 2^53 exactly
+      auto limit = nanoseconds(int64_t(1) << 53);
+      Assert::AreEqual<string>("9007199254740992", stringify_json(limit));
+      Assert::IsTrue(limit == try_parse_json<nanoseconds>(stringify_json(limit)));
+      Assert::IsTrue(limit - 1ns == try_parse_json<nanoseconds>(stringify_json(limit - 1ns)));
+      Assert::IsTrue(-limit == try_parse_json<nanoseconds>(stringify_json(-limit)));
+    }
+
+    TEST_METHOD(TestDurationRejectsCountsOutsideItsRange)
+    {
+      Assert::IsTrue(duration<int8_t>(127) == try_parse_json<duration<int8_t>>("127"));
+      Assert::IsTrue(duration<int8_t>(-128) == try_parse_json<duration<int8_t>>("-128"));
+      Assert::IsTrue(duration<int8_t>(127) == try_parse_json<duration<int8_t>>("127.9"), L"fraction above the maximum");
+      Assert::IsFalse(try_parse_json<duration<int8_t>>("128").has_value(), L"count above the maximum accepted");
+      Assert::IsFalse(try_parse_json<duration<int8_t>>("-129").has_value(), L"count below the minimum accepted");
+      Assert::IsFalse(try_parse_json<duration<uint32_t>>("-1").has_value(), L"negative count accepted for an unsigned duration");
+
+      //The largest 64 bit integer rounds up to 2^63 as a double, which no longer fits
+      Assert::IsFalse(try_parse_json<nanoseconds>("9223372036854775807").has_value(), L"2^63 accepted");
+      Assert::IsFalse(try_parse_json<nanoseconds>("1e300").has_value(), L"huge count accepted");
+      Assert::IsTrue(try_parse_json<nanoseconds>("-9223372036854775808").has_value(), L"minimum of 64 bits rejected");
+    }
+
+    TEST_METHOD(TestDurationRejectsOtherJson)
+    {
+      Assert::IsFalse(try_parse_json<milliseconds>(R"("1500")").has_value(), L"string accepted as a duration");
+      Assert::IsFalse(try_parse_json<milliseconds>("null").has_value(), L"null accepted as a duration");
+      Assert::IsFalse(try_parse_json<milliseconds>("true").has_value(), L"boolean accepted as a duration");
+
+      milliseconds value;
+      Assert::IsFalse(json_serializer<milliseconds>::from_json(nullptr, value), L"missing json accepted");
+    }
+
+    TEST_METHOD(TestDurationSchema)
+    {
+      auto schema = timed_event::json_description.to_json();
+      auto* length = as_object(as_object(as_object(schema)->at("properties"))->at("length"));
+      Assert::AreEqual<string>("number", length->get_value<string>("type"));
+      Assert::AreEqual<string>("in milliseconds", length->get_value<string>("description"));
+      Assert::AreEqual(0.0, length->get_value<double>("minimum"));
+
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<timed_event>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"start":"2026-11-29T14:00:00Z","length":1500})")), L"valid duration rejected");
+      Assert::AreEqual<string>("'length': Must be at least 0.", validate(R"({"start":"2026-11-29T14:00:00Z","length":-1})").error());
+      Assert::AreEqual<string>("'length': Must be a number.", validate(R"({"start":"2026-11-29T14:00:00Z","length":"1500"})").error());
     }
 
     TEST_METHOD(TestTimePointSchema)
