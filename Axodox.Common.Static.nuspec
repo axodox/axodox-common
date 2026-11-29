@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Template of the static library packages, build_nuget.ps1 -Linkage Static replaces the $toolset$ and $toolsetVersion$ tokens -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Axodox.Common.Static-vc$toolsetVersion$</id>
+    <version>1.0.0.0</version>
+    <authors>Peter Major</authors>
+    <owners>axodox</owners>
+    <license type="expression">MIT</license>
+    <repository type="git" url="https://github.com/axodox/axodox-common" branch="main"/>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <releaseNotes>Initial release.</releaseNotes>
+    <description>Axodox.Common is an open source framework of reusable C++ components, with an additional emphasis on Windows development. This package contains static libraries built with the MSVC $toolset$ toolset, they can be linked by projects using the $toolset$ or a newer toolset.</description>
+    <copyright>Copyright ©2025 Peter Major</copyright>
+    <tags>axodox native static $toolset$</tags>
+  </metadata>
+
+  <files>
+    <file src="Axodox.Common.Static.Patched.targets" target="build/native/Axodox.Common.Static-vc$toolsetVersion$.targets" />
+    <file src="Axodox.Common.Shared\**\*.h" target="include" />
+
+    <file src="Axodox.Common.Desktop\static\$toolset$\bin\**\*.lib" target="lib\desktop" />
+    <file src="Axodox.Common.Universal\static\$toolset$\bin\**\*.lib" target="lib\universal" />
+  </files>
+</package>

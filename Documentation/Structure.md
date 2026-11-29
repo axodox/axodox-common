@@ -2,7 +2,7 @@
 
 `axodox-common` (NuGet id `Axodox.Common`) is a C++20 helper library targeting Windows. It packages reusable building blocks for desktop and Universal Windows Platform (UWP / "Windows Store") C++ projects, and is consumed by other projects either as a NuGet package or as a referenced Visual Studio project.
 
-The build product is a pair of platform-specific DLLs (one for desktop, one for UWP) that share a single set of source files via a Visual Studio shared-items project.
+The build product is a pair of platform-specific DLLs (one for desktop, one for UWP) that share a single set of source files via a Visual Studio shared-items project. The same projects can also be built as static libraries, which ship as the `Axodox.Common.Static-vc143` package (built with VS 2022, linkable from VS 2022 and VS 2026).
 
 ## Top-level layout
 
@@ -11,8 +11,13 @@ axodox-common/
 ├── Axodox.Common.sln           Visual Studio solution
 ├── Axodox.Common.nuspec        NuGet package manifest
 ├── Axodox.Common.targets       MSBuild .targets shipped inside the NuGet package
+├── Axodox.Common.Static.nuspec Static library package manifest template (per toolset)
+├── Axodox.Common.Static.targets MSBuild .targets template of the static library packages
+├── Axodox.Common.Static.Symbols.nuspec  Static library symbols (PDB) package manifest template
+├── Axodox.Common.Static.Symbols.targets MSBuild .targets template of the symbols packages
 ├── build_nuget.ps1             Build + pack script (used locally and by CI)
-├── appveyor.yml                AppVeyor CI configuration
+├── run_tests.ps1               Build + run unit tests (used locally and by CI)
+├── appveyor.yml                AppVeyor CI configuration (legacy, DLL package only)
 ├── readme.md / README.md       User-facing documentation
 ├── LICENSE                     MIT license
 ├── .gitignore                  Standard Visual Studio gitignore
@@ -37,6 +42,8 @@ The solution is built from three projects. The shared-items project is the only 
 | [Axodox.Common.Shared](../Axodox.Common.Shared/) | `.vcxitems` (shared items) | Holds every header and `.cpp`. Imported by the two DLL projects. |
 | [Axodox.Common.Desktop](../Axodox.Common.Desktop/) | `.vcxproj` (DynamicLibrary) | Builds the Win32 desktop DLL `Axodox.Common.dll`. |
 | [Axodox.Common.Universal](../Axodox.Common.Universal/) | `.vcxproj` (DynamicLibrary) | Builds the UWP / Windows Store DLL `Axodox.Common.dll`. |
+
+Both DLL projects switch to a static library build when the `AxodoxCommonLinkage` MSBuild property is `Static` (`-p:AxodoxCommonLinkage=Static`). The static build defines `AXODOX_COMMON_STATIC`, disables whole program optimization (LTCG objects only link with the exact compiler that built them), writes debug info into a compiler PDB next to the `.lib` (`/Zi`, `Axodox.Common.pdb`), and writes to `static/<PlatformToolset>/bin|obj/<Platform>/<Configuration>/`, so it never mixes with the DLL outputs.
 
 Each DLL project is intentionally minimal:
 
@@ -117,14 +124,17 @@ Consumers are expected to include the umbrella header for the module they need (
 ### Local build flow
 
 ```
-build_nuget.ps1
-  ├─ vswhere → locate Visual Studio 2022
+build_nuget.ps1 [-Linkage Dynamic|Static] [-Toolset v143|v145] [-VisualStudio Latest|2022|2026]
+  ├─ vswhere → locate the selected (by default the latest) Visual Studio
   ├─ vcvars64.bat → import build env
   ├─ MSBuild.exe Axodox.Common.sln × { Debug, Release } × { x64, x86, arm64 }
-  └─ nuget.exe pack Axodox.Common.Patched.nuspec → Output/
+  │    (Static adds -p:AxodoxCommonLinkage=Static -p:PlatformToolset=<toolset>)
+  └─ nuget.exe pack <nuspec>.Patched.nuspec → Output/ (static: library + .Symbols package)
 ```
 
-The nuspec is patched in place during packing to inject `APPVEYOR_BUILD_VERSION`, `APPVEYOR_REPO_BRANCH`, and `APPVEYOR_REPO_COMMIT` when running on AppVeyor.
+`-Linkage Dynamic` (the default) packs [Axodox.Common.nuspec](../Axodox.Common.nuspec). `-Linkage Static` packs two packages from templates, after replacing their `$toolset$` / `$toolsetVersion$` tokens: `Axodox.Common.Static-vc<toolset version>` ([nuspec](../Axodox.Common.Static.nuspec), [targets](../Axodox.Common.Static.targets)) with the libraries, and `Axodox.Common.Static-vc<toolset version>.Symbols` ([nuspec](../Axodox.Common.Static.Symbols.nuspec), [targets](../Axodox.Common.Static.Symbols.targets)) with their PDBs, depending on the exact same version of the former. `-Toolset` defaults to the toolset of the selected Visual Studio (VS 2022 → `v143`, VS 2026 → `v145`); passing another one needs that toolset installed. With both Visual Studio versions installed, `.\build_nuget.ps1 -Linkage Static -VisualStudio 2022` builds the vc143 package locally.
+
+The nuspec is patched during packing to inject the package version (`PACKAGE_VERSION` or `APPVEYOR_BUILD_VERSION`), branch, and commit.
 
 ### Layout of the produced NuGet package
 
@@ -139,6 +149,19 @@ bin/desktop/<Platform>/<Config>/      ← Desktop .dll / .pdb
 bin/universal/<Platform>/<Config>/    ← Universal .dll / .pdb
 ```
 
+[Axodox.Common.Static.nuspec](../Axodox.Common.Static.nuspec) defines the layout of the static library packages:
+
+```
+build/native/Axodox.Common.Static-vc<ver>.targets  ← MSBuild targets imported by consumers
+include/                                          ← every *.h from Axodox.Common.Shared
+lib/desktop/<Platform>/<Config>/Axodox.Common.lib ← Desktop static library
+lib/universal/<Platform>/<Config>/Axodox.Common.lib ← Universal static library
+```
+
+The `.Symbols` packages hold `build/native/Axodox.Common.Static-vc<ver>.Symbols.targets` and the matching `lib/<runtime>/<Platform>/<Config>/Axodox.Common.pdb` files.
+
+The PDBs are in a separate package because together with the libraries they would exceed nuget.org's ~250 MB package limit. They cannot be a `.snupkg` either: nuget.org's symbol server only accepts portable (managed) PDBs, and a static library's PDB is needed at link time anyway, not at debug time.
+
 ### Consumer integration ([Axodox.Common.targets](../Axodox.Common.targets))
 
 The `.targets` file selects desktop vs. universal automatically based on `$(ApplicationType)` (set to `Windows Store` for UWP). It then:
@@ -149,9 +172,31 @@ The `.targets` file selects desktop vs. universal automatically based on `$(Appl
 
 The environment variable **`AxodoxCommon-Location`** overrides the package-relative paths so a consumer can point at a local source build of either DLL project, and a `<ProjectReference>` to the matching `.vcxproj` is added automatically when this override is set. This is what lets the user develop the library and a consumer side-by-side.
 
-### CI ([appveyor.yml](../appveyor.yml))
+### Static library consumer integration ([Axodox.Common.Static.targets](../Axodox.Common.Static.targets))
 
-Triggers on `main`, builds with `build_nuget.ps1` on the `Visual Studio 2022` AppVeyor image, captures `Output\*.nupkg` as the `NugetPackages` artifact, and deploys it to NuGet via an encrypted API key.
+The static packages select desktop vs. universal the same way, then:
+
+1. Define `AXODOX_COMMON_STATIC` for consumers, so `AXODOX_COMMON_API` expands to nothing instead of `dllimport`.
+2. Add the include directory and link `lib/<runtime>/<Platform>/<Configuration>/Axodox.Common.lib`. System libraries the library needs (D3D, DXGI, WinSock, …) follow through the `#pragma comment(lib, …)` directives embedded in its objects.
+3. Fail the build early when the consumer's toolset is older than the one that built the package (a `v145` library cannot be linked by `v143`), or when the package has no library for the current runtime / platform / configuration.
+4. Pass `/ignore:4099` to the linker unless the `.Symbols` package is referenced too (it sets `AxodoxCommon-HasSymbols`), so linking without PDBs does not emit a warning per object.
+
+The objects of the libraries reference their compiler PDB by name, and `link.exe` looks for it next to the `.lib`. The `.Symbols` package therefore copies `Axodox.Common.pdb` beside the library of the referenced static package (in the packages folder) right before `Link`; the linker then merges the library's debug info into the consumer's own PDB.
+
+The static libraries use the dynamic CRT (`/MD`, `/MDd`), like the DLLs, so consumers must too.
+
+### CI ([.github/workflows/build.yml](../.github/workflows/build.yml))
+
+Triggers on pushes and pull requests to `main`. A matrix builds each package on its own runner:
+
+| Package | Runner | Toolset | Runs tests |
+| --- | --- | --- | --- |
+| `Axodox.Common` | `windows-2025-vs2026` | v145 | yes |
+| `Axodox.Common.Static-vc143` | `windows-2022` | v143 | yes |
+
+The static package is only built with v143: toolsets since VS 2015 are binary compatible as long as the final link uses the same or a newer toolset, so v145 (VS 2026) projects link it too. A v145 build (`Axodox.Common.Static-vc145`) can be added back as another matrix entry on `windows-2025-vs2026` with `toolset: v145`.
+
+Each job uploads its `.nupkg` files as an artifact (the static job produces the library and the `.Symbols` package). On `main` only, a `publish` job waits for every build, pushes all packages to nuget.org (trusted publishing via OIDC), and creates a GitHub release with them. [appveyor.yml](../appveyor.yml) still builds the DLL package only.
 
 ## Cross-cutting build-time switches
 
@@ -162,7 +207,8 @@ These macros gate functionality, mostly inside [common_includes.h](../Axodox.Com
 | `PLATFORM_WINDOWS` | `.vcxproj` (both DLL projects); auto-defined when `WIN32` is set | Enables all Windows-only headers, links Windows SDK libs |
 | `PLATFORM_UWP` | Universal `.vcxproj` only | Enables UWP-specific code paths (e.g. logger uses `FileLoggingSession`) |
 | `AXODOX_COMMON_EXPORT` | Both DLL projects | Switches `AXODOX_COMMON_API` to `__declspec(dllexport)` and pulls in WinRT projection headers |
-| `AXODOX_COMMON_API` | header macro | `dllexport` inside the library, `dllimport` for consumers |
+| `AXODOX_COMMON_STATIC` | Static library build (`AxodoxCommonLinkage=Static`) and the static package `.targets` | Makes `AXODOX_COMMON_API` empty, both inside the library and for consumers |
+| `AXODOX_COMMON_API` | header macro | `dllexport` inside the library, `dllimport` for consumers, empty for static linkage |
 | `USE_DIRECTX` | Consumer-defined | Enables D3D-dependent surface area in `Axodox.Graphics.h`. Implicitly true inside the library because `AXODOX_COMMON_EXPORT` is defined |
 | `USE_GLOBAL_DEPENDENCIES` | Consumer-defined | Exposes a process-wide `dependency_container dependencies` from `DependencyContainer.h` |
 

@@ -28,6 +28,14 @@ Basic integration:
 - Ensure that your compiler is set to **C++20**, we also recommend enabling all warnings and conformance mode
 - Add the following include statement to your code file or precompiled header: `#include "Include/Axodox.*.h"`
 
+### Static libraries
+
+If you would rather link the library statically, use the `Axodox.Common.Static-vc143` package instead of `Axodox.Common` (do not reference both). It is built with Visual Studio 2022 (v143 toolset) and works with both Visual Studio 2022 and 2026 (v143 and v145 toolsets).
+
+A static library can only be linked with the toolset which built it or a newer one, the package stops the build with an error otherwise. The libraries are built with the dynamic C++ runtime (`/MD`, `/MDd`), so your project must use it as well. The package defines `AXODOX_COMMON_STATIC` for your project, no further setup is needed.
+
+To debug into the library code, also add the `Axodox.Common.Static-vc143.Symbols` package: it contains the PDBs, which are linked into your own PDB at build time.
+
 # Building the project
 
 Building the library is required to make and test changes. You will need to have the following installed to build the library:
