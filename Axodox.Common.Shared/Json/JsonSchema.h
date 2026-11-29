@@ -2,6 +2,7 @@
 #include "Infrastructure/VoidPtr.h"
 #include "Infrastructure/NamedEnum.h"
 #include "Infrastructure/Expected.h"
+#include "Infrastructure/Text.h"
 #include "JsonSerializer.h"
 
 namespace Axodox::Json
@@ -40,7 +41,7 @@ namespace Axodox::Json
     json_type type = type_v;
     //Members here cannot be aggregate initialized directly
 
-    void populate_schema(json_object& schema) const
+    void populate_schema(json_object& /*schema*/) const
     {
       //Do nothing, shadow in derived classes for static dispatch
     }
@@ -61,7 +62,7 @@ namespace Axodox::Json
       return static_cast<const schema_t*>(this)->validate_value(value);
     }
 
-    Infrastructure::expected<> validate_value(const json_value& value) const
+    Infrastructure::expected<> validate_value(const json_value& /*value*/) const
     {
       //Accept any value of the type, shadow in derived classes for static dispatch
       return {};
@@ -130,7 +131,7 @@ namespace Axodox::Json
     //sits at offset 0 of whichever object_t is later passed in (single-inheritance hierarchies).
     template<typename object_t, typename value_t, typename converter_t = json_serializer<value_t>>
       requires json_converter<converter_t, value_t>
-    json_property_descriptor_base(value_t object_t::* field, const char* name, std::optional<bool> is_required = std::nullopt, const json_schema_type<value_t, converter_t>& schema = {}, converter_t converter = {}) :
+    json_property_descriptor_base(value_t object_t::* field, const char* name, std::optional<bool> is_required = std::nullopt, const json_schema_type<value_t, converter_t>& schema = {}, converter_t /*converter*/ = {}) :
       _type(schema.type),
       _name(name),
       _is_required(is_required),
@@ -510,6 +511,61 @@ namespace Axodox::Json
     }
   };
 
+  //A time point, written as an RFC 3339 date-time string such as 2026-11-29T14:05:30Z.
+  struct json_date_time_schema : public json_type_schema<json_date_time_schema, json_type::string>
+  {
+    const char* description = nullptr;
+
+    void populate_schema(json_object& schema) const
+    {
+      if (description) schema.set_value("description", description);
+      schema.set_value("format", "date-time");
+    }
+
+    Infrastructure::expected<> validate_value(const json_value& value) const
+    {
+      if (Infrastructure::try_parse_time_point(static_cast<const json_string&>(value).value)) return {};
+      return Infrastructure::unexpected("Must be an RFC 3339 date-time, such as 2026-11-29T14:05:30Z.");
+    }
+  };
+
+  //A uuid, written as its hyphenated hexadecimal string such as 01234567-89ab-cdef-0123-456789abcdef.
+  struct json_uuid_schema : public json_type_schema<json_uuid_schema, json_type::string>
+  {
+    const char* description = nullptr;
+
+    void populate_schema(json_object& schema) const
+    {
+      if (description) schema.set_value("description", description);
+      schema.set_value("format", "uuid");
+    }
+
+    Infrastructure::expected<> validate_value(const json_value& value) const
+    {
+      if (Infrastructure::uuid::from_string(static_cast<const json_string&>(value).value)) return {};
+      return Infrastructure::unexpected("Must be a UUID, such as 01234567-89ab-cdef-0123-456789abcdef.");
+    }
+  };
+
+  //Binary data, written as a standard (RFC 4648) base64 string.
+  struct json_base64_schema : public json_type_schema<json_base64_schema, json_type::string>
+  {
+    const char* description = nullptr;
+
+    void populate_schema(json_object& schema) const
+    {
+      if (description) schema.set_value("description", description);
+      schema.set_value("contentEncoding", "base64");
+    }
+
+    Infrastructure::expected<> validate_value(const json_value& value) const
+    {
+      std::vector<uint8_t> data;
+      if (Infrastructure::try_decode_base64(static_cast<const json_string&>(value).value, data)) return {};
+      return Infrastructure::unexpected("Must be base64 encoded data.");
+    }
+  };
+
   template<typename item_t>
   struct json_array_schema : public json_type_schema<json_array_schema<item_t>, json_type::array>
   {
@@ -539,6 +595,48 @@ namespace Axodox::Json
 
         auto result = items.validate(*values[index]);
         if (!result) return Infrastructure::format_unexpected("Item {}: {}", index, result.error());
+      }
+
+      return {};
+    }
+  };
+
+  //A map is an object whose property names are its keys, and whose values share one schema.
+  //A map keyed by strings takes any property names, one keyed by a named enum the names of the enum.
+  template<typename value_t, typename key_t = std::string>
+  struct json_map_schema : public json_type_schema<json_map_schema<value_t, key_t>, json_type::object>
+  {
+    const char* description = nullptr;
+    std::optional<int32_t> min_properties;
+    std::optional<int32_t> max_properties;
+    json_schema_type<value_t> values;
+    json_schema_type<key_t> keys;
+
+    void populate_schema(json_object& schema) const
+    {
+      if (description) schema.set_value("description", description);
+      if (min_properties) schema.set_value("minProperties", *min_properties);
+      if (max_properties) schema.set_value("maxProperties", *max_properties);
+
+      schema.set_value("propertyNames", keys.to_json());
+      schema.set_value("additionalProperties", values.to_json());
+    }
+
+    Infrastructure::expected<> validate_value(const json_value& value) const
+    {
+      auto& properties = static_cast<const json_object&>(value).value;
+      if (min_properties && int32_t(properties.size()) < *min_properties) return Infrastructure::format_unexpected("Must have at least {} properties.", *min_properties);
+      if (max_properties && int32_t(properties.size()) > *max_properties) return Infrastructure::format_unexpected("Must have at most {} properties.", *max_properties);
+
+      for (auto& [key, item] : properties)
+      {
+        auto keyResult = keys.validate(json_string{ key });
+        if (!keyResult) return Infrastructure::format_unexpected("'{}' is not a valid key: {}", key, keyResult.error());
+
+        if (!item) return Infrastructure::format_unexpected("'{}' is missing.", key);
+
+        auto result = values.validate(*item);
+        if (!result) return Infrastructure::format_unexpected("'{}': {}", key, result.error());
       }
 
       return {};
@@ -665,6 +763,19 @@ namespace Axodox::Json
     using type = json_string_schema;
   };
 
+  //Types which own their string form travel as strings, a pattern or format can be given in the property schema
+  template<Infrastructure::supports_to_from_string value_t>
+  struct json_type_metadata<value_t>
+  {
+    using type = json_string_schema;
+  };
+
+  template<>
+  struct json_type_metadata<Infrastructure::uuid>
+  {
+    using type = json_uuid_schema;
+  };
+
   template<typename value_t>
   struct json_type_metadata<std::vector<value_t>>
   {
@@ -672,9 +783,21 @@ namespace Axodox::Json
   };
 
   template<>
+  struct json_type_metadata<std::vector<uint8_t>>
+  {
+    using type = json_base64_schema;
+  };
+
+  template<>
   struct json_type_metadata<json_array>
   {
     using type = json_array_schema<Infrastructure::value_ptr<json_value>>;
+  };
+
+  template<json_map value_t>
+  struct json_type_metadata<value_t>
+  {
+    using type = json_map_schema<typename value_t::mapped_type, typename value_t::key_type>;
   };
 
   template<typename value_t>
@@ -715,6 +838,18 @@ namespace Axodox::Json
   struct json_type_metadata<value_t>
   {
     using type = json_optional_schema<typename value_t::value_type>;
+  };
+
+  template<Infrastructure::instantiation_of<std::chrono::duration> value_t>
+  struct json_type_metadata<value_t>
+  {
+    using type = json_number_schema;
+  };
+
+  template<Infrastructure::calendar_time_point value_t>
+  struct json_type_metadata<value_t>
+  {
+    using type = json_date_time_schema;
   };
 #pragma endregion
 

@@ -45,10 +45,15 @@ namespace Axodox::Json
     }
   };
 
+  //Durations travel as a number counting their own unit, so 1500ms is 1500 and 1.5s as a float duration is 1.5.
+  //Json numbers are doubles, so counts beyond 2^53 lose precision. When reading an integral count, fractions are
+  //truncated toward zero, and numbers the count cannot hold are rejected.
   template <typename value_t>
     requires Infrastructure::instantiation_of<value_t, std::chrono::duration>
   struct json_serializer<value_t>
   {
+    using rep_t = typename value_t::rep;
+
     static Infrastructure::value_ptr<json_value> to_json(value_t value)
     {
       return Infrastructure::make_value<json_number>(double(value.count()));
@@ -56,15 +61,18 @@ namespace Axodox::Json
 
     static bool from_json(const json_value* json, value_t& value)
     {
-      if (json && json->type() == json_type::number)
+      if (!json || json->type() != json_type::number) return false;
+
+      auto number = static_cast<const json_number*>(json)->value;
+      if constexpr (std::is_integral_v<rep_t>)
       {
-        value = value_t(typename value_t::rep(static_cast<const json_number*>(json)->value));
-        return true;
+        //The upper limit is exclusive, as the maximum of 64 bit integers rounds up to the next power of two as a double
+        number = std::trunc(number);
+        if (!(number >= double(std::numeric_limits<rep_t>::lowest()) && number < double(std::numeric_limits<rep_t>::max()) + 1.0)) return false;
       }
-      else
-      {
-        return false;
-      }
+
+      value = value_t(rep_t(number));
+      return true;
     }
 
     static bool is_default(value_t value)

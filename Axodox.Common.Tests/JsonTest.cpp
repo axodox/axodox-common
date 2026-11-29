@@ -6,6 +6,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace Axodox::Json;
 using namespace Axodox::Infrastructure;
 using namespace std;
+using namespace std::chrono;
 
 namespace
 {
@@ -410,6 +411,98 @@ namespace
     json_object_descriptor<nested_outer> nested_outer::json_description = describe_json_object<nested_outer>({
       { &nested_outer::inner, "inner", {.is_required = false} }
       });
+
+    struct timed_event
+    {
+      static json_object_descriptor<timed_event> json_description;
+
+      system_clock::time_point start;
+      utc_time<milliseconds> end;
+      optional<sys_seconds> cancelled;
+      milliseconds length{};
+    };
+
+    json_object_descriptor<timed_event> timed_event::json_description = describe_json_object<timed_event>({
+      { &timed_event::start,     "start",     {.is_required = true, .schema = {.description = "when it begins"}} },
+      { &timed_event::end,       "end",       {.is_required = false} },
+      { &timed_event::cancelled, "cancelled", {.is_required = false} },
+      { &timed_event::length,    "length",    {.is_required = false, .schema = {.description = "in milliseconds", .minimum = 0}} }
+      });
+
+    static_assert(json_converter<json_serializer<milliseconds>, milliseconds>);
+    static_assert(is_same_v<json_schema_type<milliseconds>, json_number_schema>);
+    static_assert(is_same_v<json_schema_type<duration<double>>, json_number_schema>);
+    static_assert(is_same_v<json_schema_type<optional<seconds>>, json_optional_schema<seconds>>);
+
+    //Owns its string form, so it travels as a string
+    struct text_label
+    {
+      string text;
+
+      string to_string() const { return text; }
+
+      static optional<text_label> from_string(string_view value)
+      {
+        if (value.empty()) return nullopt;
+        return text_label{ string(value) };
+      }
+
+      bool operator==(const text_label&) const = default;
+    };
+
+    struct tagged_record
+    {
+      static json_object_descriptor<tagged_record> json_description;
+
+      uuid id;
+      uuid parent;
+      optional<uuid> origin;
+      text_label label;
+    };
+
+    json_object_descriptor<tagged_record> tagged_record::json_description = describe_json_object<tagged_record>({
+      { &tagged_record::id,     "id",     {.is_required = true, .schema = {.description = "identity"}} },
+      { &tagged_record::parent, "parent", {.is_required = false} },
+      { &tagged_record::origin, "origin", {.is_required = false} },
+      { &tagged_record::label,  "label",  {.is_required = false, .schema = {.pattern = "^[a-z]+$"}} }
+      });
+
+    //Byte buffers without a converter, which are base64 by default
+    struct default_blob
+    {
+      static json_object_descriptor<default_blob> json_description;
+
+      vector<uint8_t> data;
+      optional<vector<uint8_t>> extra;
+      vector<vector<uint8_t>> chunks;
+    };
+
+    json_object_descriptor<default_blob> default_blob::json_description = describe_json_object<default_blob>({
+      { &default_blob::data,   "data",   {.is_required = true, .schema = {.description = "payload"}} },
+      { &default_blob::extra,  "extra",  {.is_required = false} },
+      { &default_blob::chunks, "chunks", {.is_required = false} }
+      });
+
+    static_assert(json_converter<json_serializer<vector<uint8_t>>, vector<uint8_t>>);
+    static_assert(is_same_v<json_schema_type<vector<uint8_t>>, json_base64_schema>);
+    static_assert(is_same_v<json_type_metadata<vector<uint8_t>>::type, json_base64_schema>);
+    static_assert(is_same_v<json_schema_type<optional<vector<uint8_t>>>, json_optional_schema<vector<uint8_t>>>);
+    static_assert(is_same_v<json_schema_type<vector<int8_t>>, json_array_schema<int8_t>>, "only unsigned bytes are base64");
+
+    static_assert(json_converter<json_serializer<uuid>, uuid>);
+    static_assert(is_same_v<json_schema_type<uuid>, json_uuid_schema>);
+    static_assert(is_same_v<json_schema_type<optional<uuid>>, json_optional_schema<uuid>>);
+    static_assert(is_same_v<json_schema_type<text_label>, json_string_schema>);
+
+    static_assert(json_converter<json_serializer<system_clock::time_point>, system_clock::time_point>);
+    static_assert(json_converter<json_serializer<utc_time<milliseconds>>, utc_time<milliseconds>>);
+    static_assert(json_converter<json_serializer<sys_days>, sys_days>);
+    static_assert(json_converter<json_serializer<file_clock::time_point>, file_clock::time_point>);
+    static_assert(json_converter<json_serializer<time_point<system_clock, duration<double>>>, time_point<system_clock, duration<double>>>);
+    static_assert(!json_converter<json_serializer<steady_clock::time_point>, steady_clock::time_point>, "the steady clock has no calendar");
+    static_assert(!json_converter<json_serializer<local_seconds>, local_seconds>, "a local time has no offset");
+    static_assert(is_same_v<json_schema_type<system_clock::time_point>, json_date_time_schema>);
+    static_assert(is_same_v<json_schema_type<utc_time<milliseconds>>, json_date_time_schema>);
 
     static_assert(json_converter<json_serializer<string>, string>);
     static_assert(json_converter<json_serializer<optional<int>>, optional<int>>);
@@ -1724,16 +1817,101 @@ namespace Axodox::Common::Tests
       Assert::IsFalse(try_parse_json<animal>(R"({"mood":"sleepy"})").has_value(), L"object with an unknown name parsed");
     }
 
+    TEST_METHOD(TestStringMapRoundTrip)
+    {
+      unordered_map<string, animal_mood> moods{ { "Rex", animal_mood::grumpy }, { "Bella", animal_mood::calm } };
+
+      auto json = json_serializer<unordered_map<string, animal_mood>>::to_json(moods);
+      Assert::IsTrue(json->type() == json_type::object, L"map not written as an object");
+      Assert::AreEqual<string>("grumpy", as_object(json)->get_value<string>("Rex"));
+
+      auto parsed = try_parse_json<unordered_map<string, animal_mood>>(stringify_json(moods));
+      Assert::IsTrue(parsed.has_value(), L"map not parsed");
+      Assert::IsTrue(*parsed == moods, L"map changed in the round trip");
+
+      auto ordered = try_parse_json<map<string, int>>(R"({"b":2,"a":1})");
+      Assert::IsTrue(ordered.has_value(), L"ordered map not parsed");
+      Assert::IsTrue(*ordered == map<string, int>{ { "a", 1 }, { "b", 2 } });
+
+      Assert::IsTrue(json_serializer<map<string, int>>::is_default({}), L"empty map is not default");
+      Assert::IsFalse(try_parse_json<map<string, int>>("[1]").has_value(), L"array parsed as a map");
+    }
+
+    TEST_METHOD(TestNamedEnumMapRoundTrip)
+    {
+      unordered_map<animal_mood, int> counts{ { animal_mood::calm, 3 }, { animal_mood::grumpy, 1 } };
+
+      //The keys are written by their names
+      auto json = json_serializer<unordered_map<animal_mood, int>>::to_json(counts);
+      Assert::AreEqual(3, as_object(json)->get_value<int>("calm"));
+
+      auto parsed = try_parse_json<unordered_map<animal_mood, int>>(stringify_json(counts));
+      Assert::IsTrue(parsed.has_value(), L"map not parsed");
+      Assert::IsTrue(*parsed == counts, L"map changed in the round trip");
+
+      //Names are read case-insensitively, and the entries with an unknown name are left out like those with an unreadable value
+      auto lenient = try_parse_json<map<animal_mood, int>>(R"({"Calm":1,"sleepy":2,"excited":"three"})");
+      Assert::IsTrue(lenient.has_value(), L"map with an unknown key not parsed");
+      Assert::IsTrue(*lenient == map<animal_mood, int>{ { animal_mood::calm, 1 } });
+    }
+
+    TEST_METHOD(TestStringMapSchema)
+    {
+      static_assert(is_same_v<json_schema_type<unordered_map<string, int>>, json_map_schema<int>>);
+      static_assert(is_same_v<json_schema_type<map<string, vector<string>>>, json_map_schema<vector<string>>>);
+
+      //Every property shares the schema of the values
+      auto schema = json_map_schema<int>{}.to_json();
+      Assert::AreEqual<string>("object", as_object(schema)->get_value<string>("type"));
+      Assert::AreEqual<string>("number", as_object(as_object(schema)->at("additionalProperties"))->get_value<string>("type"));
+
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+
+        json_map_schema<int> schema;
+        schema.max_properties = 2;
+        return schema.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"a":1,"b":2})")), L"valid map rejected");
+      Assert::IsFalse(bool(validate(R"({"a":"one"})")), L"value of the wrong type accepted");
+      Assert::IsFalse(bool(validate(R"({"a":1,"b":2,"c":3})")), L"too many properties accepted");
+      Assert::IsFalse(bool(validate("[1]")), L"array accepted as a map");
+      Assert::AreEqual<string>("'a': Must be a number.", validate(R"({"a":"one"})").error());
+    }
+
+    TEST_METHOD(TestNamedEnumMapSchema)
+    {
+      static_assert(is_same_v<json_schema_type<map<animal_mood, int>>, json_map_schema<int, animal_mood>>);
+
+      //The property names are the names of the enum
+      auto schema = json_map_schema<int, animal_mood>{}.to_json();
+      auto propertyNames = as_object(as_object(schema)->at("propertyNames"));
+      Assert::AreEqual<string>("string", propertyNames->get_value<string>("type"));
+      Assert::IsTrue(propertyNames->get_value<vector<string>>("enum") == vector<string>{ "calm", "excited", "grumpy" });
+
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_map_schema<int, animal_mood>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"calm":1,"Grumpy":2})")), L"valid map rejected");
+      Assert::AreEqual<string>("'sleepy' is not a valid key: Must be one of: calm, excited, grumpy.", validate(R"({"sleepy":1})").error());
+    }
+
     TEST_METHOD(TestConverterDeclaresThePropertySchema)
     {
       static_assert(is_same_v<json_schema_type<int, not_available_converter>, json_string_schema>);
       static_assert(is_same_v<json_schema_type<int>, json_number_schema>);
-      static_assert(is_same_v<json_schema_type<vector<uint8_t>, json_base64_converter>, json_string_schema>);
+      //A converter which keeps the json form of the type needs no schema of its own
+      static_assert(is_same_v<json_schema_type<vector<uint8_t>, json_base64_converter>, json_base64_schema>);
 
       //The schema describes the json form the converter writes, not the C++ type of the field.
-      auto schema = binary_blob::json_description.to_json();
+      auto schema = json_object_schema<custom_converter_defaults_object>{}.to_json();
       auto* properties = as_object(as_object(schema)->at("properties"));
-      Assert::AreEqual<string>("string", as_object(properties->at("data"))->get_value<string>("type"));
+      Assert::AreEqual<string>("string", as_object(properties->at("quantity"))->get_value<string>("type"));
 
       auto validate = [](string text) {
         string_view view = text;
@@ -1743,6 +1921,382 @@ namespace Axodox::Common::Tests
 
       Assert::IsTrue(bool(validate(R"({"quantity":"n/a"})")), L"converted value rejected");
       Assert::IsFalse(bool(validate(R"({"quantity":3})")), L"unconverted value accepted");
+    }
+
+    TEST_METHOD(TestTimePointRoundTrip)
+    {
+      system_clock::time_point value = sys_days{ 2026y / November / 29 } + 14h + 5min + 30s + 123ms;
+
+      Assert::AreEqual<string>(R"("2026-11-29T14:05:30.123Z")", stringify_json(value));
+
+      auto parsed = try_parse_json<system_clock::time_point>(R"("2026-11-29T15:05:30.123+01:00")");
+      Assert::IsTrue(parsed.has_value(), L"time point not parsed");
+      Assert::IsTrue(value == *parsed, L"time point changed in the round trip");
+    }
+
+    TEST_METHOD(TestTimePointRejectsInvalidJson)
+    {
+      Assert::IsFalse(try_parse_json<system_clock::time_point>(R"("yesterday")").has_value(), L"text accepted as a time point");
+      Assert::IsFalse(try_parse_json<system_clock::time_point>(R"("2026-11-29T14:05:30")").has_value(), L"time without offset accepted");
+      Assert::IsFalse(try_parse_json<system_clock::time_point>("1795961130").has_value(), L"number accepted as a time point");
+      Assert::IsFalse(try_parse_json<system_clock::time_point>("null").has_value(), L"null accepted as a time point");
+
+      system_clock::time_point value;
+      Assert::IsFalse(json_serializer<system_clock::time_point>::from_json(nullptr, value), L"missing json accepted");
+    }
+
+    TEST_METHOD(TestTimePointIsDefaultAtTheEpoch)
+    {
+      Assert::IsTrue(json_serializer<system_clock::time_point>::is_default({}));
+      Assert::IsFalse(json_serializer<system_clock::time_point>::is_default(system_clock::now()));
+    }
+
+    TEST_METHOD(TestTimePointProperties)
+    {
+      timed_event source;
+      source.start = sys_days{ 2026y / November / 29 } + 14h;
+
+      //Default time points which are not required are left out
+      auto text = stringify_json(source);
+      Assert::AreEqual<string>(R"({"start":"2026-11-29T14:00:00Z"})", text);
+
+      source.end = clock_cast<utc_clock>(sys_days{ 2026y / November / 29 } + 16h + 250ms);
+      source.cancelled = sys_days{ 2026y / November / 28 };
+      source.length = 2h;
+      text = stringify_json(source);
+
+      auto parsed = try_parse_json<timed_event>(text);
+      Assert::IsTrue(parsed.has_value(), L"object not parsed");
+      Assert::IsTrue(source.start == parsed->start);
+      Assert::IsTrue(source.end == parsed->end);
+      Assert::IsTrue(source.cancelled == parsed->cancelled);
+      Assert::IsTrue(source.length == parsed->length);
+    }
+
+    TEST_METHOD(TestOtherClocksAreConvertedToUtc)
+    {
+      //The UTC clock counts leap seconds, so its value differs from the system time, but the text must not
+      auto systemTime = sys_days{ 2026y / November / 29 } + 14h + 5min + 30s + 123ms;
+      auto utcTime = clock_cast<utc_clock>(systemTime);
+      Assert::AreNotEqual(systemTime.time_since_epoch().count(), utcTime.time_since_epoch().count());
+      Assert::AreEqual<string>(R"("2026-11-29T14:05:30.123Z")", stringify_json(utcTime));
+
+      auto parsedUtc = try_parse_json<utc_time<milliseconds>>(R"("2026-11-29T15:05:30.123+01:00")");
+      Assert::IsTrue(parsedUtc.has_value(), L"utc time not parsed");
+      Assert::IsTrue(utcTime == *parsedUtc, L"utc time changed in the round trip");
+
+      file_clock::time_point fileTime = clock_cast<file_clock>(systemTime);
+      Assert::AreEqual<string>(R"("2026-11-29T14:05:30.123Z")", stringify_json(fileTime));
+      Assert::IsTrue(fileTime == try_parse_json<file_clock::time_point>(R"("2026-11-29T14:05:30.123Z")"), L"file time changed in the round trip");
+    }
+
+    TEST_METHOD(TestOtherPrecisionsAreTruncated)
+    {
+      auto midnight = sys_days{ 2026y / November / 29 };
+
+      //Coarser types are written at their own precision and read truncated to it
+      Assert::AreEqual<string>(R"("2026-11-29T00:00:00Z")", stringify_json(midnight));
+      Assert::IsTrue(sys_days{ 2026y / November / 30 } == try_parse_json<sys_days>(R"("2026-11-29T23:00:00-02:00")"), L"day of the UTC time");
+      Assert::IsTrue(sys_days{ 1969y / December / 31 } == try_parse_json<sys_days>(R"("1969-12-31T23:59:59Z")"), L"truncation before the epoch");
+
+      //Finer types go through the system clock, so they are limited to its precision
+      Assert::AreEqual<string>(R"("2026-11-29T00:00:00.0000001Z")", stringify_json(sys_time<nanoseconds>(midnight) + 150ns));
+      Assert::AreEqual<string>(R"("1969-12-31T23:59:59.9999998Z")", stringify_json(sys_time<nanoseconds>(-150ns)), L"truncation before the epoch");
+      Assert::IsTrue(sys_time<nanoseconds>(midnight) + 123456700ns == try_parse_json<sys_time<nanoseconds>>(R"("2026-11-29T00:00:00.123456789Z")"));
+
+      //Floating point time points take the value as it is
+      auto floating = try_parse_json<time_point<system_clock, duration<double>>>(R"("1970-01-01T00:00:01.25Z")");
+      Assert::IsTrue(floating.has_value(), L"floating point time point not parsed");
+      Assert::AreEqual(1.25, floating->time_since_epoch().count());
+      Assert::AreEqual<string>(R"("1970-01-01T00:00:01.25Z")", stringify_json(*floating));
+    }
+
+    TEST_METHOD(TestTimesOutsideTheRangeOfTheTypeAreRejected)
+    {
+      //Nanoseconds in 64 bits span the years 1677 to 2262
+      Assert::IsFalse(try_parse_json<sys_time<nanoseconds>>(R"("9999-12-31T23:59:59Z")").has_value(), L"time after the range accepted");
+      Assert::IsFalse(try_parse_json<sys_time<nanoseconds>>(R"("1000-01-01T00:00:00Z")").has_value(), L"time before the range accepted");
+      Assert::IsTrue(try_parse_json<sys_time<nanoseconds>>(R"("2262-01-01T00:00:00Z")").has_value(), L"time inside the range rejected");
+
+      //Wrong json is rejected like for the system clock
+      Assert::IsFalse(try_parse_json<utc_seconds>("1795961130").has_value(), L"number accepted as a time point");
+      Assert::IsTrue(json_serializer<utc_seconds>::is_default({}));
+    }
+
+    TEST_METHOD(TestDurationCountsItsOwnUnit)
+    {
+      Assert::AreEqual<string>("1500", stringify_json(1500ms));
+      Assert::AreEqual<string>("90", stringify_json(90s));
+      Assert::AreEqual<string>("1.5", stringify_json(duration<double>(1.5)));
+
+      Assert::IsTrue(1500ms == try_parse_json<milliseconds>("1500"));
+      Assert::IsTrue(-3min == try_parse_json<minutes>("-3"));
+      Assert::IsTrue(duration<double>(2.5) == try_parse_json<duration<double>>("2.5"));
+      Assert::IsTrue(duration<float, milli>(0.25f) == try_parse_json<duration<float, milli>>("0.25"));
+
+      Assert::IsTrue(json_serializer<milliseconds>::is_default(0ms));
+      Assert::IsFalse(json_serializer<milliseconds>::is_default(1ms));
+    }
+
+    TEST_METHOD(TestDurationTruncatesFractions)
+    {
+      Assert::IsTrue(1ms == try_parse_json<milliseconds>("1.9"));
+      Assert::IsTrue(-1ms == try_parse_json<milliseconds>("-1.9"));
+      Assert::IsTrue(duration<uint32_t>(0) == try_parse_json<duration<uint32_t>>("-0.5"), L"truncates to zero before the range check");
+    }
+
+    TEST_METHOD(TestDurationKeepsCountsUpToTheSafeIntegerLimit)
+    {
+      //Json numbers are doubles, which hold every integer up to 2^53 exactly
+      auto limit = nanoseconds(int64_t(1) << 53);
+      Assert::AreEqual<string>("9007199254740992", stringify_json(limit));
+      Assert::IsTrue(limit == try_parse_json<nanoseconds>(stringify_json(limit)));
+      Assert::IsTrue(limit - 1ns == try_parse_json<nanoseconds>(stringify_json(limit - 1ns)));
+      Assert::IsTrue(-limit == try_parse_json<nanoseconds>(stringify_json(-limit)));
+    }
+
+    TEST_METHOD(TestDurationRejectsCountsOutsideItsRange)
+    {
+      Assert::IsTrue(duration<int8_t>(127) == try_parse_json<duration<int8_t>>("127"));
+      Assert::IsTrue(duration<int8_t>(-128) == try_parse_json<duration<int8_t>>("-128"));
+      Assert::IsTrue(duration<int8_t>(127) == try_parse_json<duration<int8_t>>("127.9"), L"fraction above the maximum");
+      Assert::IsFalse(try_parse_json<duration<int8_t>>("128").has_value(), L"count above the maximum accepted");
+      Assert::IsFalse(try_parse_json<duration<int8_t>>("-129").has_value(), L"count below the minimum accepted");
+      Assert::IsFalse(try_parse_json<duration<uint32_t>>("-1").has_value(), L"negative count accepted for an unsigned duration");
+
+      //The largest 64 bit integer rounds up to 2^63 as a double, which no longer fits
+      Assert::IsFalse(try_parse_json<nanoseconds>("9223372036854775807").has_value(), L"2^63 accepted");
+      Assert::IsFalse(try_parse_json<nanoseconds>("1e300").has_value(), L"huge count accepted");
+      Assert::IsTrue(try_parse_json<nanoseconds>("-9223372036854775808").has_value(), L"minimum of 64 bits rejected");
+    }
+
+    TEST_METHOD(TestDurationRejectsOtherJson)
+    {
+      Assert::IsFalse(try_parse_json<milliseconds>(R"("1500")").has_value(), L"string accepted as a duration");
+      Assert::IsFalse(try_parse_json<milliseconds>("null").has_value(), L"null accepted as a duration");
+      Assert::IsFalse(try_parse_json<milliseconds>("true").has_value(), L"boolean accepted as a duration");
+
+      milliseconds value;
+      Assert::IsFalse(json_serializer<milliseconds>::from_json(nullptr, value), L"missing json accepted");
+    }
+
+    TEST_METHOD(TestDurationSchema)
+    {
+      auto schema = timed_event::json_description.to_json();
+      auto* length = as_object(as_object(as_object(schema)->at("properties"))->at("length"));
+      Assert::AreEqual<string>("number", length->get_value<string>("type"));
+      Assert::AreEqual<string>("in milliseconds", length->get_value<string>("description"));
+      Assert::AreEqual(0.0, length->get_value<double>("minimum"));
+
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<timed_event>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"start":"2026-11-29T14:00:00Z","length":1500})")), L"valid duration rejected");
+      Assert::AreEqual<string>("'length': Must be at least 0.", validate(R"({"start":"2026-11-29T14:00:00Z","length":-1})").error());
+      Assert::AreEqual<string>("'length': Must be a number.", validate(R"({"start":"2026-11-29T14:00:00Z","length":"1500"})").error());
+    }
+
+    TEST_METHOD(TestByteVectorIsBase64ByDefault)
+    {
+      vector<uint8_t> data{ 'f', 'o', 'o' };
+      Assert::AreEqual<string>(R"("Zm9v")", stringify_json(data));
+      Assert::AreEqual<string>(R"("")", stringify_json(vector<uint8_t>{}));
+
+      auto parsed = try_parse_json<vector<uint8_t>>(R"("Zm9v")");
+      Assert::IsTrue(parsed.has_value(), L"base64 not parsed");
+      Assert::IsTrue(data == *parsed, L"bytes changed in the round trip");
+
+      Assert::IsFalse(try_parse_json<vector<uint8_t>>("[102,111,111]").has_value(), L"array of numbers accepted");
+      Assert::IsFalse(try_parse_json<vector<uint8_t>>(R"("Zm9v!")").has_value(), L"invalid base64 accepted");
+
+      //Other element types are still arrays
+      Assert::AreEqual<string>("[1,2]", stringify_json(vector<int8_t>{ 1, 2 }));
+      Assert::AreEqual<string>("[1,2]", stringify_json(vector<uint16_t>{ 1, 2 }));
+    }
+
+    TEST_METHOD(TestByteVectorsNestInsideOtherTypes)
+    {
+      vector<vector<uint8_t>> chunks{ { 'f', 'o', 'o' }, { 'b', 'a', 'r' } };
+      Assert::AreEqual<string>(R"(["Zm9v","YmFy"])", stringify_json(chunks));
+      Assert::IsTrue(chunks == try_parse_json<vector<vector<uint8_t>>>(R"(["Zm9v","YmFy"])"));
+
+      map<string, vector<uint8_t>> named{ { "a", { 'f', 'o', 'o' } } };
+      Assert::AreEqual<string>(R"({"a":"Zm9v"})", stringify_json(named));
+      Assert::IsTrue(named == try_parse_json<map<string, vector<uint8_t>>>(R"({"a":"Zm9v"})"));
+
+      optional<vector<uint8_t>> maybe{ vector<uint8_t>{ 'f', 'o', 'o' } };
+      Assert::AreEqual<string>(R"("Zm9v")", stringify_json(maybe));
+    }
+
+    TEST_METHOD(TestByteVectorProperties)
+    {
+      default_blob source;
+      Assert::AreEqual<string>(R"({"data":""})", stringify_json(source), L"empty buffers which are not required are left out");
+
+      source.data = { 0x00, 0x01, 0xfe, 0xff };
+      source.extra = vector<uint8_t>{ 'f', 'o', 'o' };
+      source.chunks = { { 'b', 'a', 'r' } };
+
+      auto parsed = try_parse_json<default_blob>(stringify_json(source));
+      Assert::IsTrue(parsed.has_value(), L"object not parsed");
+      Assert::IsTrue(source.data == parsed->data);
+      Assert::IsTrue(source.extra == parsed->extra);
+      Assert::IsTrue(source.chunks == parsed->chunks);
+    }
+
+    TEST_METHOD(TestBase64Schema)
+    {
+      auto schema = default_blob::json_description.to_json();
+      auto* properties = as_object(as_object(schema)->at("properties"));
+
+      auto* data = as_object(properties->at("data"));
+      Assert::AreEqual<string>("string", data->get_value<string>("type"));
+      Assert::AreEqual<string>("base64", data->get_value<string>("contentEncoding"));
+      Assert::AreEqual<string>("payload", data->get_value<string>("description"));
+
+      auto* extra = as_object(properties->at("extra"));
+      Assert::IsTrue(extra->get_value<vector<string>>("type") == vector<string>{ "string", "null" });
+      Assert::AreEqual<string>("base64", extra->get_value<string>("contentEncoding"));
+
+      auto* chunks = as_object(properties->at("chunks"));
+      Assert::AreEqual<string>("array", chunks->get_value<string>("type"));
+      Assert::AreEqual<string>("base64", as_object(chunks->at("items"))->get_value<string>("contentEncoding"));
+
+      //The converter writes the same form, so it gets the same schema
+      auto blobSchema = binary_blob::json_description.to_json();
+      auto* blobData = as_object(as_object(as_object(blobSchema)->at("properties"))->at("data"));
+      Assert::AreEqual<string>("base64", blobData->get_value<string>("contentEncoding"));
+    }
+
+    TEST_METHOD(TestBase64SchemaValidation)
+    {
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<default_blob>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"data":"Zm9v","extra":null,"chunks":["YmFy",""]})")), L"valid object rejected");
+      Assert::AreEqual<string>("'data': Must be base64 encoded data.", validate(R"({"data":"Zm9v!"})").error());
+      Assert::AreEqual<string>("'data': Must be a string.", validate(R"({"data":[1,2,3]})").error());
+      Assert::AreEqual<string>("'extra': Must be base64 encoded data.", validate(R"({"data":"","extra":"???"})").error());
+      Assert::AreEqual<string>("'chunks': Item 1: Must be base64 encoded data.", validate(R"({"data":"","chunks":["YmFy","Y"]})").error());
+    }
+
+    TEST_METHOD(TestUuidRoundTrip)
+    {
+      uuid id{ "01234567-89AB-CDEF-0123-456789ABCDEF" };
+      Assert::AreEqual<string>(R"("01234567-89ab-cdef-0123-456789abcdef")", stringify_json(id), L"uuid is not written in lowercase");
+
+      auto parsed = try_parse_json<uuid>(R"("01234567-89ab-cdef-0123-456789abcdef")");
+      Assert::IsTrue(parsed.has_value(), L"uuid not parsed");
+      Assert::IsTrue(id == *parsed, L"uuid changed in the round trip");
+    }
+
+    TEST_METHOD(TestUuidRejectsInvalidJson)
+    {
+      Assert::IsFalse(try_parse_json<uuid>(R"("not-a-uuid")").has_value(), L"text accepted as a uuid");
+      Assert::IsFalse(try_parse_json<uuid>(R"("0123456789abcdef0123456789abcdef")").has_value(), L"uuid without hyphens accepted");
+      Assert::IsFalse(try_parse_json<uuid>("12").has_value(), L"number accepted as a uuid");
+      Assert::IsFalse(try_parse_json<uuid>("null").has_value(), L"null accepted as a uuid");
+
+      uuid value;
+      Assert::IsFalse(json_serializer<uuid>::from_json(nullptr, value), L"missing json accepted");
+    }
+
+    TEST_METHOD(TestNilUuidIsDefault)
+    {
+      Assert::IsTrue(json_serializer<uuid>::is_default(uuid{}), L"nil uuid is not default");
+      Assert::IsFalse(json_serializer<uuid>::is_default(uuid{ "00000000-0000-0000-0000-000000000001" }), L"non-nil uuid is default");
+
+      //A nil uuid which is not required is left out, a required one is written
+      tagged_record source;
+      Assert::AreEqual<string>(R"({"id":"00000000-0000-0000-0000-000000000000"})", stringify_json(source));
+    }
+
+    TEST_METHOD(TestUuidProperties)
+    {
+      tagged_record source;
+      source.id = uuid{ "01234567-89ab-cdef-0123-456789abcdef" };
+      source.parent = uuid{ "fedcba98-7654-3210-fedc-ba9876543210" };
+      source.origin = uuid{ "00000000-0000-0000-0000-000000000000" };
+      source.label = { "draft" };
+
+      auto parsed = try_parse_json<tagged_record>(stringify_json(source));
+      Assert::IsTrue(parsed.has_value(), L"object not parsed");
+      Assert::IsTrue(source.id == parsed->id);
+      Assert::IsTrue(source.parent == parsed->parent);
+      Assert::IsTrue(source.origin == parsed->origin, L"engaged optional holding the nil uuid was lost");
+      Assert::IsTrue(source.label == parsed->label);
+    }
+
+    TEST_METHOD(TestUuidSchema)
+    {
+      auto schema = tagged_record::json_description.to_json();
+      auto* properties = as_object(as_object(schema)->at("properties"));
+
+      auto* id = as_object(properties->at("id"));
+      Assert::AreEqual<string>("string", id->get_value<string>("type"));
+      Assert::AreEqual<string>("uuid", id->get_value<string>("format"));
+      Assert::AreEqual<string>("identity", id->get_value<string>("description"));
+
+      auto* origin = as_object(properties->at("origin"));
+      Assert::IsTrue(origin->get_value<vector<string>>("type") == vector<string>{ "string", "null" });
+      Assert::AreEqual<string>("uuid", origin->get_value<string>("format"));
+
+      auto* label = as_object(properties->at("label"));
+      Assert::AreEqual<string>("string", label->get_value<string>("type"));
+      Assert::AreEqual<string>("^[a-z]+$", label->get_value<string>("pattern"));
+    }
+
+    TEST_METHOD(TestUuidSchemaValidation)
+    {
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<tagged_record>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"id":"01234567-89AB-cdef-0123-456789abcdef","origin":null,"label":"draft"})")), L"valid object rejected");
+      Assert::AreEqual<string>("'id': Must be a UUID, such as 01234567-89ab-cdef-0123-456789abcdef.", validate(R"({"id":"01234567"})").error());
+      Assert::AreEqual<string>("'origin': Must be a UUID, such as 01234567-89ab-cdef-0123-456789abcdef.", validate(R"({"id":"01234567-89ab-cdef-0123-456789abcdef","origin":"none"})").error());
+      Assert::AreEqual<string>("'id': Must be a string.", validate(R"({"id":12})").error());
+      Assert::AreEqual<string>("'label': Must match the pattern ^[a-z]+$.", validate(R"({"id":"01234567-89ab-cdef-0123-456789abcdef","label":"Draft 2"})").error());
+    }
+
+    TEST_METHOD(TestTimePointSchema)
+    {
+      auto schema = timed_event::json_description.to_json();
+      auto* properties = as_object(as_object(schema)->at("properties"));
+
+      auto* start = as_object(properties->at("start"));
+      Assert::AreEqual<string>("string", start->get_value<string>("type"));
+      Assert::AreEqual<string>("date-time", start->get_value<string>("format"));
+      Assert::AreEqual<string>("when it begins", start->get_value<string>("description"));
+
+      auto* cancelled = as_object(properties->at("cancelled"));
+      Assert::IsTrue(cancelled->get_value<vector<string>>("type") == vector<string>{ "string", "null" });
+      Assert::AreEqual<string>("date-time", cancelled->get_value<string>("format"));
+    }
+
+    TEST_METHOD(TestTimePointSchemaValidation)
+    {
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<timed_event>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"start":"2026-11-29T14:00:00Z","end":"2026-11-29T16:00:00.5+01:00","cancelled":null})")), L"valid object rejected");
+      Assert::IsFalse(bool(validate(R"({"start":"2026-11-29"})")), L"date without time accepted");
+      Assert::IsFalse(bool(validate(R"({"start":1795961130})")), L"number accepted");
+      Assert::IsFalse(bool(validate(R"({"end":"2026-11-29T14:00:00Z"})")), L"missing required time point accepted");
+
+      Assert::AreEqual<string>("'start': Must be an RFC 3339 date-time, such as 2026-11-29T14:05:30Z.", validate(R"({"start":"soon"})").error());
+      Assert::AreEqual<string>("'cancelled': Must be an RFC 3339 date-time, such as 2026-11-29T14:05:30Z.", validate(R"({"start":"2026-11-29T14:00:00Z","cancelled":"never"})").error());
     }
   };
 }
