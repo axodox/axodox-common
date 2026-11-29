@@ -1,6 +1,7 @@
 #pragma once
 #include "JsonValue.h"
 #include "Infrastructure/Concepts.h"
+#include "Infrastructure/Time.h"
 
 namespace Axodox::Json
 {
@@ -73,5 +74,17 @@ namespace Axodox::Json
       //The type owns its string form, so ask it rather than guessing from the C++ value.
       return value.to_string().empty();
     }
+  };
+
+  //Time points travel as RFC 3339 date-time strings in UTC, such as "2026-11-29T14:05:30.123Z".
+  //Time points of other clocks or precisions can be converted to this one with std::chrono::clock_cast.
+  template <>
+  struct AXODOX_COMMON_API json_serializer<std::chrono::system_clock::time_point>
+  {
+    static Infrastructure::value_ptr<json_value> to_json(std::chrono::system_clock::time_point value);
+    static bool from_json(const json_value* json, std::chrono::system_clock::time_point& value);
+
+    //The epoch, which a value initialized time point holds.
+    static bool is_default(std::chrono::system_clock::time_point value);
   };
 }

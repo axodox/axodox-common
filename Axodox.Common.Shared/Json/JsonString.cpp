@@ -1,8 +1,8 @@
 #include "common_includes.h"
 #include "JsonString.h"
-#include <charconv>
 
 using namespace Axodox::Infrastructure;
+using namespace std::chrono;
 
 namespace
 {
@@ -219,6 +219,27 @@ namespace Axodox::Json
   bool json_serializer<std::string>::is_default(const std::string& value)
   {
     return value.empty();
+  }
+
+  Infrastructure::value_ptr<json_value> json_serializer<std::chrono::system_clock::time_point>::to_json(std::chrono::system_clock::time_point value)
+  {
+    return make_value<json_string>(to_string(value));
+  }
+
+  bool json_serializer<std::chrono::system_clock::time_point>::from_json(const json_value* json, std::chrono::system_clock::time_point& value)
+  {
+    if (!json || json->type() != json_type::string) return false;
+
+    auto result = try_parse_time_point(static_cast<const json_string*>(json)->value);
+    if (!result) return false;
+
+    value = *result;
+    return true;
+  }
+
+  bool json_serializer<std::chrono::system_clock::time_point>::is_default(std::chrono::system_clock::time_point value)
+  {
+    return value == system_clock::time_point{};
   }
 
   bool json_serializer<std::string>::from_json(const json_value* json, std::string& value)

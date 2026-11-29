@@ -510,8 +510,26 @@ namespace Axodox::Json
     }
   };
 
+  //A time point, written as an RFC 3339 date-time string such as 2026-11-29T14:05:30Z.
+  struct json_date_time_schema : public json_type_schema<json_date_time_schema, json_type::string>
+  {
+    const char* description = nullptr;
+
+    void populate_schema(json_object& schema) const
+    {
+      if (description) schema.set_value("description", description);
+      schema.set_value("format", "date-time");
+    }
+
+    Infrastructure::expected<> validate_value(const json_value& value) const
+    {
+      if (Infrastructure::try_parse_time_point(static_cast<const json_string&>(value).value)) return {};
+      return Infrastructure::unexpected("Must be an RFC 3339 date-time, such as 2026-11-29T14:05:30Z.");
+    }
+  };
+
   template<typename item_t>
-  struct json_array_schema : public json_type_schema<json_array_schema<item_t>, json_type::array>
+  struct json_array_schema :public json_type_schema<json_array_schema<item_t>, json_type::array>
   {
     const char* description = nullptr;
     std::optional<int32_t> min_items;
@@ -763,6 +781,12 @@ namespace Axodox::Json
   struct json_type_metadata<value_t>
   {
     using type = json_optional_schema<typename value_t::value_type>;
+  };
+
+  template<>
+  struct json_type_metadata<std::chrono::system_clock::time_point>
+  {
+    using type = json_date_time_schema;
   };
 #pragma endregion
 

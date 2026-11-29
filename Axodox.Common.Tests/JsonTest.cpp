@@ -6,6 +6,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace Axodox::Json;
 using namespace Axodox::Infrastructure;
 using namespace std;
+using namespace std::chrono;
 
 namespace
 {
@@ -410,6 +411,24 @@ namespace
     json_object_descriptor<nested_outer> nested_outer::json_description = describe_json_object<nested_outer>({
       { &nested_outer::inner, "inner", {.is_required = false} }
       });
+
+    struct timed_event
+    {
+      static json_object_descriptor<timed_event> json_description;
+
+      system_clock::time_point start;
+      system_clock::time_point end;
+      optional<system_clock::time_point> cancelled;
+    };
+
+    json_object_descriptor<timed_event> timed_event::json_description = describe_json_object<timed_event>({
+      { &timed_event::start,     "start",     {.is_required = true, .schema = {.description = "when it begins"}} },
+      { &timed_event::end,       "end",       {.is_required = false} },
+      { &timed_event::cancelled, "cancelled", {.is_required = false} }
+      });
+
+    static_assert(json_converter<json_serializer<system_clock::time_point>, system_clock::time_point>);
+    static_assert(is_same_v<json_schema_type<system_clock::time_point>, json_date_time_schema>);
 
     static_assert(json_converter<json_serializer<string>, string>);
     static_assert(json_converter<json_serializer<optional<int>>, optional<int>>);
@@ -1827,6 +1846,86 @@ namespace Axodox::Common::Tests
 
       Assert::IsTrue(bool(validate(R"({"quantity":"n/a"})")), L"converted value rejected");
       Assert::IsFalse(bool(validate(R"({"quantity":3})")), L"unconverted value accepted");
+    }
+
+    TEST_METHOD(TestTimePointRoundTrip)
+    {
+      system_clock::time_point value = sys_days{ 2026y / November / 29 } + 14h + 5min + 30s + 123ms;
+
+      Assert::AreEqual<string>(R"("2026-11-29T14:05:30.123Z")", stringify_json(value));
+
+      auto parsed = try_parse_json<system_clock::time_point>(R"("2026-11-29T15:05:30.123+01:00")");
+      Assert::IsTrue(parsed.has_value(), L"time point not parsed");
+      Assert::IsTrue(value == *parsed, L"time point changed in the round trip");
+    }
+
+    TEST_METHOD(TestTimePointRejectsInvalidJson)
+    {
+      Assert::IsFalse(try_parse_json<system_clock::time_point>(R"("yesterday")").has_value(), L"text accepted as a time point");
+      Assert::IsFalse(try_parse_json<system_clock::time_point>(R"("2026-11-29T14:05:30")").has_value(), L"time without offset accepted");
+      Assert::IsFalse(try_parse_json<system_clock::time_point>("1795961130").has_value(), L"number accepted as a time point");
+      Assert::IsFalse(try_parse_json<system_clock::time_point>("null").has_value(), L"null accepted as a time point");
+
+      system_clock::time_point value;
+      Assert::IsFalse(json_serializer<system_clock::time_point>::from_json(nullptr, value), L"missing json accepted");
+    }
+
+    TEST_METHOD(TestTimePointIsDefaultAtTheEpoch)
+    {
+      Assert::IsTrue(json_serializer<system_clock::time_point>::is_default({}));
+      Assert::IsFalse(json_serializer<system_clock::time_point>::is_default(system_clock::now()));
+    }
+
+    TEST_METHOD(TestTimePointProperties)
+    {
+      timed_event source;
+      source.start = sys_days{ 2026y / November / 29 } + 14h;
+
+      //Default time points which are not required are left out
+      auto text = stringify_json(source);
+      Assert::AreEqual<string>(R"({"start":"2026-11-29T14:00:00Z"})", text);
+
+      source.end = sys_days{ 2026y / November / 29 } + 16h;
+      source.cancelled = sys_days{ 2026y / November / 28 };
+      text = stringify_json(source);
+
+      auto parsed = try_parse_json<timed_event>(text);
+      Assert::IsTrue(parsed.has_value(), L"object not parsed");
+      Assert::IsTrue(source.start == parsed->start);
+      Assert::IsTrue(source.end == parsed->end);
+      Assert::IsTrue(source.cancelled == parsed->cancelled);
+    }
+
+    TEST_METHOD(TestTimePointSchema)
+    {
+      auto schema = timed_event::json_description.to_json();
+      auto* properties = as_object(as_object(schema)->at("properties"));
+
+      auto* start = as_object(properties->at("start"));
+      Assert::AreEqual<string>("string", start->get_value<string>("type"));
+      Assert::AreEqual<string>("date-time", start->get_value<string>("format"));
+      Assert::AreEqual<string>("when it begins", start->get_value<string>("description"));
+
+      auto* cancelled = as_object(properties->at("cancelled"));
+      Assert::IsTrue(cancelled->get_value<vector<string>>("type") == vector<string>{ "string", "null" });
+      Assert::AreEqual<string>("date-time", cancelled->get_value<string>("format"));
+    }
+
+    TEST_METHOD(TestTimePointSchemaValidation)
+    {
+      auto validate = [](string text) {
+        string_view view = text;
+        auto json = json_value::from_string(view);
+        return json_object_schema<timed_event>{}.validate(*json);
+      };
+
+      Assert::IsTrue(bool(validate(R"({"start":"2026-11-29T14:00:00Z","end":"2026-11-29T16:00:00.5+01:00","cancelled":null})")), L"valid object rejected");
+      Assert::IsFalse(bool(validate(R"({"start":"2026-11-29"})")), L"date without time accepted");
+      Assert::IsFalse(bool(validate(R"({"start":1795961130})")), L"number accepted");
+      Assert::IsFalse(bool(validate(R"({"end":"2026-11-29T14:00:00Z"})")), L"missing required time point accepted");
+
+      Assert::AreEqual<string>("'start': Must be an RFC 3339 date-time, such as 2026-11-29T14:05:30Z.", validate(R"({"start":"soon"})").error());
+      Assert::AreEqual<string>("'cancelled': Must be an RFC 3339 date-time, such as 2026-11-29T14:05:30Z.", validate(R"({"start":"2026-11-29T14:00:00Z","cancelled":"never"})").error());
     }
   };
 }
