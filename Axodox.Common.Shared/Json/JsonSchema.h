@@ -480,7 +480,7 @@ namespace Axodox::Json
   };
 
   template<typename enum_t>
-    requires !Infrastructure::is_named_enum<enum_t>&& std::is_enum_v<enum_t>
+    requires (!Infrastructure::is_named_enum<enum_t>) && std::is_enum_v<enum_t>
   struct json_numeric_enum_schema : public json_type_schema<json_numeric_enum_schema<enum_t>, json_type::number>
   {
     const char* description = nullptr;
@@ -801,14 +801,14 @@ namespace Axodox::Json
   };
 
   template<typename value_t>
-    requires !described_json_object<value_t>&& std::derived_from<value_t, json_object_base>
+    requires (!described_json_object<value_t>) && std::derived_from<value_t, json_object_base>
   struct json_type_metadata<value_t>
   {
     using type = json_object_schema<value_t>;
   };
 
   template<typename value_t>
-    requires described_json_object<value_t> && !std::derived_from<value_t, json_object_base>
+    requires described_json_object<value_t> && (!std::derived_from<value_t, json_object_base>)
   struct json_type_metadata<value_t>
   {
     using type = json_object_schema<value_t>;
@@ -828,7 +828,7 @@ namespace Axodox::Json
   };
 
   template<typename value_t>
-    requires !Infrastructure::is_named_enum<value_t>&& std::is_enum_v<value_t>
+    requires (!Infrastructure::is_named_enum<value_t>) && std::is_enum_v<value_t>
   struct json_type_metadata<value_t>
   {
     using type = json_numeric_enum_schema<value_t>;
