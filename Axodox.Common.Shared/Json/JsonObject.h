@@ -1,5 +1,7 @@
 #pragma once
 #include "Infrastructure/Concepts.h"
+#include "Collections/Hasher.h"
+#include "Collections/OrderedMap.h"
 #include "JsonValue.h"
 #include "JsonString.h"
 #include "JsonNumber.h"
@@ -7,7 +9,8 @@
 
 namespace Axodox::Json
 {
-  struct AXODOX_COMMON_API json_object : public json_value_container<std::unordered_map<std::string, Infrastructure::value_ptr<json_value>>, json_type::object>
+  //The properties are kept in the order they were added, so objects are written in the same order as they were read or built
+  struct AXODOX_COMMON_API json_object : public json_value_container<Collections::ordered_map<std::string, Infrastructure::value_ptr<json_value>, Collections::string_hasher, std::equal_to<>>, json_type::object>
   {
     using json_value_container::json_value_container;
     using json_value::to_string;
