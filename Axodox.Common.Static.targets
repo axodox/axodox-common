@@ -15,12 +15,21 @@
   <ItemDefinitionGroup>
     <ClCompile>
       <PreprocessorDefinitions>AXODOX_COMMON_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(AxodoxCommon-Includes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>$(AxodoxCommon-Libraries);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>Axodox.Common.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+  </ItemDefinitionGroup>
+
+  <!--
+    Set AxodoxCommon-AddIncludeDirectories to false to add $(AxodoxCommon-Includes) to selected files only, which a project
+    with headers on the same paths as the library (e.g. Infrastructure/Traits.h) needs, as the include directory would take them over
+  -->
+  <ItemDefinitionGroup Condition="'$(AxodoxCommon-AddIncludeDirectories)'!='false'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(AxodoxCommon-Includes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
   </ItemDefinitionGroup>
 
   <!-- The PDBs are in the optional Axodox.Common.Static-vc<version>.Symbols package, without it the linker warns for each object (LNK4099) -->
