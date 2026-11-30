@@ -14,7 +14,8 @@
 
   <ItemDefinitionGroup>
     <ClCompile>
-      <PreprocessorDefinitions>AXODOX_COMMON_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- The libraries are built for Windows, and the headers must be read with the same definitions -->
+      <PreprocessorDefinitions>AXODOX_COMMON_STATIC;PLATFORM_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>$(AxodoxCommon-Libraries);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>

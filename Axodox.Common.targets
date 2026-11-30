@@ -46,6 +46,8 @@
 
   <ItemDefinitionGroup>
     <ClCompile>
+      <!-- The libraries are built for Windows, and the headers must be read with the same definitions -->
+      <PreprocessorDefinitions>PLATFORM_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(AxodoxCommon-Includes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
