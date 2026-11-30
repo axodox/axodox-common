@@ -167,7 +167,7 @@ The PDBs are in a separate package because together with the libraries they woul
 The `.targets` file selects desktop vs. universal automatically based on `$(ApplicationType)` (set to `Windows Store` for UWP). It then:
 
 1. Adds the matching `lib/<runtime>/<Platform>/<Configuration>` directory to `<AdditionalLibraryDirectories>` and links every `.lib` it finds.
-2. Adds the include directory to `<AdditionalIncludeDirectories>`.
+2. Adds the include directory to `<AdditionalIncludeDirectories>`, and defines `PLATFORM_WINDOWS`, so the headers are read with the definitions the DLLs were built with.
 3. Copies the matching DLL/PDB pair to the output directory with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>`.
 
 The environment variable **`AxodoxCommon-Location`** overrides the package-relative paths so a consumer can point at a local source build of either DLL project, and a `<ProjectReference>` to the matching `.vcxproj` is added automatically when this override is set. This is what lets the user develop the library and a consumer side-by-side.
@@ -176,8 +176,8 @@ The environment variable **`AxodoxCommon-Location`** overrides the package-relat
 
 The static packages select desktop vs. universal the same way, then:
 
-1. Define `AXODOX_COMMON_STATIC` for consumers, so `AXODOX_COMMON_API` expands to nothing instead of `dllimport`.
-2. Add the include directory and link `lib/<runtime>/<Platform>/<Configuration>/Axodox.Common.lib`. System libraries the library needs (D3D, DXGI, WinSock, …) follow through the `#pragma comment(lib, …)` directives embedded in its objects.
+1. Define `AXODOX_COMMON_STATIC` for consumers, so `AXODOX_COMMON_API` expands to nothing instead of `dllimport`, and `PLATFORM_WINDOWS`, so the headers are read with the definitions the libraries were built with.
+2. Add the include directory, unless `AxodoxCommon-AddIncludeDirectories` is `false` (for consumers with headers on the same paths, which add `$(AxodoxCommon-Includes)` to selected files instead), and link `lib/<runtime>/<Platform>/<Configuration>/Axodox.Common.lib`. System libraries the library needs (D3D, DXGI, WinSock, …) follow through the `#pragma comment(lib, …)` directives embedded in its objects.
 3. Fail the build early when the consumer's toolset is older than the one that built the package (a `v145` library cannot be linked by `v143`), or when the package has no library for the current runtime / platform / configuration.
 4. Pass `/ignore:4099` to the linker unless the `.Symbols` package is referenced too (it sets `AxodoxCommon-HasSymbols`), so linking without PDBs does not emit a warning per object.
 
@@ -204,7 +204,7 @@ These macros gate functionality, mostly inside [common_includes.h](../Axodox.Com
 
 | Macro | Set by | Effect |
 | --- | --- | --- |
-| `PLATFORM_WINDOWS` | `.vcxproj` (both DLL projects); auto-defined when `WIN32` is set | Enables all Windows-only headers, links Windows SDK libs |
+| `PLATFORM_WINDOWS` | `.vcxproj` (both DLL projects) and the `.targets` of both packages; auto-defined when `WIN32` is set | Enables all Windows-only headers, links Windows SDK libs |
 | `PLATFORM_UWP` | Universal `.vcxproj` only | Enables UWP-specific code paths (e.g. logger uses `FileLoggingSession`) |
 | `AXODOX_COMMON_EXPORT` | Both DLL projects | Switches `AXODOX_COMMON_API` to `__declspec(dllexport)` and pulls in WinRT projection headers |
 | `AXODOX_COMMON_STATIC` | Static library build (`AxodoxCommonLinkage=Static`) and the static package `.targets` | Makes `AXODOX_COMMON_API` empty, both inside the library and for consumers |
