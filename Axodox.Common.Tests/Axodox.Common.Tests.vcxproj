@@ -132,6 +132,7 @@
     <ClCompile Include="ServiceDiscoveryTests.cpp" />
     <ClCompile Include="TcpMessagingTests.cpp" />
     <ClCompile Include="TextTest.cpp" />
+    <ClCompile Include="TimeTest.cpp" />
     <ClCompile Include="TraitsTest.cpp" />
     <ClCompile Include="ValuePtrTest.cpp" />
   </ItemGroup>

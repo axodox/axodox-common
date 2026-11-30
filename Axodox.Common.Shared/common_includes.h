@@ -28,6 +28,7 @@
 #include <unordered_map>
 #include <cmath>
 #include <format>
+#include <charconv>
 #include <bit>
 #include <regex>
 
@@ -102,15 +103,15 @@
 
 #pragma warning (disable: 4251)
 
-//AXODOX_COMMON_EXPORT marks building the library, AXODOX_COMMON_STATIC linking it statically, the static build defines both
+//AXODOX_COMMON_STATIC is defined both when building and when consuming the static library
 #if defined(AXODOX_COMMON_STATIC)
 #define AXODOX_COMMON_API
 #elif defined(AXODOX_COMMON_EXPORT)
 #define AXODOX_COMMON_API __declspec(dllexport)
 #else
 #define AXODOX_COMMON_API __declspec(dllimport)
-
-#ifdef PLATFORM_WINDOWS
-#pragma comment (lib,"Axodox.Common.lib")
 #endif
+
+#if !defined(AXODOX_COMMON_EXPORT) && defined(PLATFORM_WINDOWS)
+#pragma comment (lib,"Axodox.Common.lib")
 #endif

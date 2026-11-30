@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Template of the static library packages, build_nuget.ps1 -Linkage Static replaces the $toolset$ and $toolsetVersion$ tokens -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AxodoxCommon-Toolset>$toolset$</AxodoxCommon-Toolset>
+    <AxodoxCommon-ToolsetVersion>$toolsetVersion$</AxodoxCommon-ToolsetVersion>
+
+    <AxodoxCommon-Runtime>desktop</AxodoxCommon-Runtime>
+    <AxodoxCommon-Runtime Condition="'$(ApplicationType)'=='Windows Store'">universal</AxodoxCommon-Runtime>
+
+    <AxodoxCommon-Libraries>$(MSBuildThisFileDirectory)..\..\lib\$(AxodoxCommon-Runtime)\$(Platform)\$(Configuration)</AxodoxCommon-Libraries>
+    <AxodoxCommon-Includes>$(MSBuildThisFileDirectory)..\..\include</AxodoxCommon-Includes>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>AXODOX_COMMON_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(AxodoxCommon-Libraries);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Axodox.Common.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <!--
+    Set AxodoxCommon-AddIncludeDirectories to false to add $(AxodoxCommon-Includes) to selected files only, which a project
+    with headers on the same paths as the library (e.g. Infrastructure/Traits.h) needs, as the include directory would take them over
+  -->
+  <ItemDefinitionGroup Condition="'$(AxodoxCommon-AddIncludeDirectories)'!='false'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(AxodoxCommon-Includes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!-- The PDBs are in the optional Axodox.Common.Static-vc<version>.Symbols package, without it the linker warns for each object (LNK4099) -->
+  <ItemDefinitionGroup Condition="'$(AxodoxCommon-HasSymbols)'!='true'">
+    <Link>
+      <AdditionalOptions>/ignore:4099 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <!-- A static library can only be linked with the toolset which built it or a newer one -->
+  <Target Name="AxodoxCommonStaticValidate" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PlatformToolsetVersion)'!='' And $(PlatformToolsetVersion) &lt; $(AxodoxCommon-ToolsetVersion)"
+           Text="Axodox.Common.Static-vc$(AxodoxCommon-ToolsetVersion) was built with the $(AxodoxCommon-Toolset) toolset, but this project uses $(PlatformToolset). Use the package matching your toolset, or a newer toolset." />
+    <Error Condition="!Exists('$(AxodoxCommon-Libraries)\Axodox.Common.lib')"
+           Text="Axodox.Common.Static-vc$(AxodoxCommon-ToolsetVersion) has no library for the $(AxodoxCommon-Runtime) $(Platform) $(Configuration) configuration (expected $(AxodoxCommon-Libraries)\Axodox.Common.lib)." />
+  </Target>
+</Project>

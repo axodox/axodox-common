@@ -14,6 +14,7 @@
 #include "Infrastructure/Logger.h"
 #include "Infrastructure/NotShared.h"
 #include "Infrastructure/Text.h"
+#include "Infrastructure/Time.h"
 #include "Infrastructure/Uuid.h"
 #include "Infrastructure/Stopwatch.h"
 #include "Infrastructure/TypeRegistry.h"
