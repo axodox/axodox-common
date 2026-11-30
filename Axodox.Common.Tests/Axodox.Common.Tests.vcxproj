@@ -128,6 +128,7 @@
     <ClCompile Include="ExpectedTest.cpp" />
     <ClCompile Include="RegistryTest.cpp" />
     <ClCompile Include="NotSharedTest.cpp" />
+    <ClCompile Include="OrderedMapTest.cpp" />
     <ClCompile Include="DirectoryChangeMonitorTests.cpp" />
     <ClCompile Include="ServiceDiscoveryTests.cpp" />
     <ClCompile Include="TcpMessagingTests.cpp" />

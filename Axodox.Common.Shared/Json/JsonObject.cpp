@@ -83,7 +83,7 @@ namespace Axodox::Json
   {
     if (text.empty() || text[0] != '{') return nullptr;
 
-    unordered_map<string, value_ptr<json_value>> items;
+    json_object::value_type items;
     text = text.substr(1);
     while (true)
     {
