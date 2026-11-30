@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AxodoxCommonStatic-Libraries>$(MSBuildThisFileDirectory)..\..\lib\$(Platform)\$(Configuration)</AxodoxCommonStatic-Libraries>
+    <AxodoxCommonStatic-Includes>$(MSBuildThisFileDirectory)..\..\include</AxodoxCommonStatic-Includes>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- The library is built for Windows, so its headers must be read with the same definition -->
+      <PreprocessorDefinitions>AXODOX_COMMON_STATIC;PLATFORM_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>$(AxodoxCommonStatic-Libraries)\Axodox.Common.Static.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <!--
+    Set AxodoxCommonStatic-AddIncludeDirectories to false to add $(AxodoxCommonStatic-Includes) to selected files only,
+    which is needed when the project has headers on the same paths (e.g. Infrastructure/Traits.h)
+  -->
+  <ItemDefinitionGroup Condition="'$(AxodoxCommonStatic-AddIncludeDirectories)'!='false'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(AxodoxCommonStatic-Includes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

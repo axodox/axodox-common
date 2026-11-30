@@ -8,7 +8,24 @@ on:
   workflow_dispatch:
 
 jobs:
+  # The static library is linked by its consumers, so it is built with the oldest supported toolset (v143),
+  # which the Visual Studio 2026 image does not have
+  build-static:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build static library
+        shell: pwsh
+        run: .\build_static.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StaticLibraries
+          path: Axodox.Common.Static/bin/
+
   build:
+    needs: build-static
     runs-on: windows-2025-vs2026
     permissions:
       contents: write # required to create GitHub releases
@@ -29,6 +46,11 @@ jobs:
       - name: Run tests
         shell: pwsh
         run: .\run_tests.ps1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: StaticLibraries
+          path: Axodox.Common.Static/bin
 
       - name: Build NuGet package
         shell: pwsh

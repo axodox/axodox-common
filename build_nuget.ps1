@@ -36,18 +36,28 @@ foreach ($platform in $platforms) {
 Write-Host 'Creating output directory...' -ForegroundColor Magenta
 New-Item -Path '.\Output' -ItemType Directory -Force
 
-Write-Host 'Patching nuspec...' -ForegroundColor Magenta
-$nuspec = [xml](Get-Content "$PSScriptRoot\Axodox.Common.nuspec")
-
-$nuspec.package.metadata.version = if ($env:PACKAGE_VERSION) { $env:PACKAGE_VERSION } elseif ($env:APPVEYOR_BUILD_VERSION) { $env:APPVEYOR_BUILD_VERSION } else { "1.0.0.0" }
-$nuspec.package.metadata.repository.branch = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } elseif ($env:APPVEYOR_REPO_BRANCH) { $env:APPVEYOR_REPO_BRANCH } else { "main" }
-$commit = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } elseif ($env:APPVEYOR_REPO_COMMIT) { $env:APPVEYOR_REPO_COMMIT } else { $null }
-if ($null -ne $commit) {
-  $nuspec.package.metadata.repository.SetAttribute("commit", $commit)
+# The static library is built by build_static.ps1 with Visual Studio 2022, which the CI runs as a separate job
+if (-not (Get-ChildItem -Path '.\Axodox.Common.Static\bin' -Filter '*.lib' -Recurse -ErrorAction SilentlyContinue)) {
+  throw "The static library is missing, run build_static.ps1 first."
 }
 
-$nuspec.Save("$PSScriptRoot\Axodox.Common.Patched.nuspec")
+function Pack-Nuspec($name) {
+  Write-Host "Patching $name nuspec..." -ForegroundColor Magenta
+  $nuspec = [xml](Get-Content "$PSScriptRoot\$name.nuspec")
 
-Write-Host 'Creating nuget package...' -ForegroundColor Magenta
-.\Tools\nuget.exe pack .\Axodox.Common.Patched.nuspec -OutputDirectory .\Output
-Remove-Item -Path '.\Axodox.Common.Patched.nuspec'
+  $nuspec.package.metadata.version = if ($env:PACKAGE_VERSION) { $env:PACKAGE_VERSION } elseif ($env:APPVEYOR_BUILD_VERSION) { $env:APPVEYOR_BUILD_VERSION } else { "1.0.0.0" }
+  $nuspec.package.metadata.repository.branch = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } elseif ($env:APPVEYOR_REPO_BRANCH) { $env:APPVEYOR_REPO_BRANCH } else { "main" }
+  $commit = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } elseif ($env:APPVEYOR_REPO_COMMIT) { $env:APPVEYOR_REPO_COMMIT } else { $null }
+  if ($null -ne $commit) {
+    $nuspec.package.metadata.repository.SetAttribute("commit", $commit)
+  }
+
+  $nuspec.Save("$PSScriptRoot\$name.Patched.nuspec")
+
+  Write-Host "Creating $name nuget package..." -ForegroundColor Magenta
+  .\Tools\nuget.exe pack ".\$name.Patched.nuspec" -OutputDirectory .\Output
+  Remove-Item -Path ".\$name.Patched.nuspec"
+}
+
+Pack-Nuspec 'Axodox.Common'
+Pack-Nuspec 'Axodox.Common.Static-vc143'

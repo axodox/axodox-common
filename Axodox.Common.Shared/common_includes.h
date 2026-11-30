@@ -102,7 +102,10 @@
 
 #pragma warning (disable: 4251)
 
-#ifdef AXODOX_COMMON_EXPORT
+//AXODOX_COMMON_EXPORT marks building the library, AXODOX_COMMON_STATIC linking it statically, the static build defines both
+#if defined(AXODOX_COMMON_STATIC)
+#define AXODOX_COMMON_API
+#elif defined(AXODOX_COMMON_EXPORT)
 #define AXODOX_COMMON_API __declspec(dllexport)
 #else
 #define AXODOX_COMMON_API __declspec(dllimport)
