@@ -169,6 +169,9 @@ namespace Axodox::Infrastructure
       std::lock_guard lock{ _mutex };
       for (auto& [id, handler] : _handlers)
       {
+        //A handler removed by an earlier one of this invocation is skipped, as its owner may already be destroyed
+        if (_handlersToRemove.contains(id)) continue;
+
         handler(std::forward<TArgs>(args)...);
       }
 
