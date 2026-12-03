@@ -87,6 +87,9 @@
 #include <winrt/windows.storage.streams.h>
 #include <winrt/windows.ui.core.h>
 #include <winrt/windows.ui.composition.h>
+
+//windows.h defines GetCurrentTime as a macro, which clashes with the method of the XAML animation types
+#undef GetCurrentTime
 #include <winrt/windows.ui.xaml.controls.h>
 #include <winrt/windows.system.threading.h>
 

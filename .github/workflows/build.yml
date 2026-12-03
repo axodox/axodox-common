@@ -25,10 +25,13 @@ jobs:
             linkage: Dynamic
             test: true
           # Static library package, built with the oldest supported toolset, newer toolsets can link it too
+          # The runner has a newer MSVC than the oldest Visual Studio 2022 supported (17.12), so its MSVC is installed and used
           - package: Axodox.Common.Static-vc143
             runner: windows-2022
             linkage: Static
             toolset: v143
+            toolsVersion: '14.42'
+            toolsComponents: Microsoft.VisualStudio.Component.VC.14.42.17.12.x86.x64 Microsoft.VisualStudio.Component.VC.14.42.17.12.ARM64
             test: true
     steps:
       - uses: actions/checkout@v4
@@ -45,9 +48,19 @@ jobs:
         shell: pwsh
         run: .\run_tests.ps1
 
+      - name: Install MSVC ${{ matrix.toolsVersion }}
+        if: matrix.toolsVersion
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vsPath = & "$installer\vswhere.exe" -latest -property installationPath
+          $components = '${{ matrix.toolsComponents }}'.Split(' ') | ForEach-Object { '--add', $_ }
+          $process = Start-Process "$installer\vs_installer.exe" -ArgumentList (@('modify', '--installPath', "`"$vsPath`"") + $components + @('--quiet', '--norestart', '--nocache')) -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installing MSVC ${{ matrix.toolsVersion }} failed with exit code $($process.ExitCode)." }
+
       - name: Build NuGet package
         shell: pwsh
-        run: .\build_nuget.ps1 -Linkage ${{ matrix.linkage }} -Toolset '${{ matrix.toolset }}'
+        run: .\build_nuget.ps1 -Linkage ${{ matrix.linkage }} -Toolset '${{ matrix.toolset }}' -ToolsVersion '${{ matrix.toolsVersion }}'
 
       - uses: actions/upload-artifact@v4
         with:
