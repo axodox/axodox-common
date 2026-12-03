@@ -6,6 +6,10 @@ param(
   # MSVC toolset of static builds (e.g. v143), defaults to the toolset of the selected Visual Studio
   [string]$Toolset,
 
+  # MSVC tools version to build with (e.g. 14.42), defaults to the newest one installed. A static library only links with the
+  # same or newer tools, so static builds use the oldest version they support.
+  [string]$ToolsVersion,
+
   # Visual Studio to build with, when several are installed
   [ValidateSet('Latest', '2022', '2026')]
   [string]$VisualStudio = 'Latest'
@@ -26,7 +30,9 @@ $vsVersion = [version](.\Tools\vswhere.exe -latest @vsFilter -property installat
 Write-Host "$vsPath ($vsVersion)"
 
 Write-Host 'Importing environment variables...' -ForegroundColor Magenta
-cmd.exe /c "call `"$vsPath\VC\Auxiliary\Build\vcvars64.bat`" && set > %temp%\vcvars.txt"
+$vcvarsArguments = if ($ToolsVersion) { "-vcvars_ver=$ToolsVersion" } else { '' }
+Remove-Item "$env:temp\vcvars.txt" -ErrorAction SilentlyContinue
+cmd.exe /c "call `"$vsPath\VC\Auxiliary\Build\vcvars64.bat`" $vcvarsArguments && set > %temp%\vcvars.txt"
 Get-Content "$env:temp\vcvars.txt" | Foreach-Object {
   if ($_ -match "^(.*?)=(.*)$") {
       Set-Content "env:\$($matches[1])" $matches[2]
@@ -35,6 +41,15 @@ Get-Content "$env:temp\vcvars.txt" | Foreach-Object {
 
 # Select package flavor
 $buildProperties = @()
+if ($ToolsVersion) {
+  if (-not "$env:VCToolsVersion".StartsWith("$ToolsVersion.")) {
+    throw "MSVC $ToolsVersion is not installed in $vsPath."
+  }
+
+  $buildProperties += "-p:VCToolsVersion=$env:VCToolsVersion"
+  Write-Host "Building with MSVC $env:VCToolsVersion" -ForegroundColor Magenta
+}
+
 if ($Linkage -eq 'Static') {
   if (-not $Toolset) {
     $Toolset = switch ($vsVersion.Major) {
@@ -51,6 +66,13 @@ if ($Linkage -eq 'Static') {
 
   $buildProperties += '-p:AxodoxCommonLinkage=Static', "-p:PlatformToolset=$Toolset"
   Write-Host "Building static libraries with the $Toolset toolset" -ForegroundColor Magenta
+}
+
+# Restore packages - C++/WinRT comes from a NuGet package, so its version does not depend on the Windows SDK installed
+Write-Host 'Restoring packages...' -ForegroundColor Magenta
+.\Tools\nuget.exe restore .\Axodox.Common.sln -NonInteractive
+if ($LastExitCode -ne 0) {
+  throw 'Restoring packages failed!'
 }
 
 # Build projects - only the libraries the package ships, the tests are built and run by run_tests.ps1
