@@ -1,7 +1,7 @@
 #include "common_includes.h"
 #include "TcpListener.h"
 #include "Networking/Sockets/Addressing/SocketAddressV6.h"
-#include "Infrastructure/Exceptions.h"
+#include "Infrastructure/Error.h"
 
 using namespace Axodox::Infrastructure;
 using namespace Axodox::Threading;
@@ -76,7 +76,7 @@ namespace Axodox::Networking
       }
       catch (...)
       {
-        _logger.log(log_severity::error, "Setting up an accepted client failed. Reason: {}", get_exception_message());
+        _logger.log(log_severity::error, "Setting up an accepted client failed. Reason: {}", get_error_message());
       }
     }
   }

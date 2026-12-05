@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!-- Template of the static library symbol packages, build_nuget.ps1 -Linkage Static replaces the $toolset$ and $toolsetVersion$ tokens and sets the versions -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Axodox.Common.Static-vc$toolsetVersion$.Symbols</id>
+    <version>1.0.0.0</version>
+    <authors>Peter Major</authors>
+    <owners>axodox</owners>
+    <license type="expression">MIT</license>
+    <repository type="git" url="https://github.com/axodox/axodox-common" branch="main"/>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <releaseNotes>Initial release.</releaseNotes>
+    <description>Debug symbols (PDBs) of the Axodox.Common.Static-vc$toolsetVersion$ static libraries. Add it next to Axodox.Common.Static-vc$toolsetVersion$ to debug into the library code, the PDBs are linked into your own PDB at build time.</description>
+    <copyright>Copyright ©2025 Peter Major</copyright>
+    <tags>axodox native static symbols $toolset$</tags>
+    <dependencies>
+      <!-- The PDBs only match the libraries of the very same build -->
+      <dependency id="Axodox.Common.Static-vc$toolsetVersion$" version="[1.0.0.0]" />
+    </dependencies>
+  </metadata>
+
+  <files>
+    <file src="Axodox.Common.Static.Symbols.Patched.targets" target="build/native/Axodox.Common.Static-vc$toolsetVersion$.Symbols.targets" />
+
+    <file src="Axodox.Common.Desktop\static\$toolset$\bin\**\*.pdb" target="lib\desktop" />
+    <file src="Axodox.Common.Universal\static\$toolset$\bin\**\*.pdb" target="lib\universal" />
+  </files>
+</package>

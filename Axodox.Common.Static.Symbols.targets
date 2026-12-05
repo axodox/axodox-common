@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Template of the static library symbol packages, build_nuget.ps1 -Linkage Static replaces the $toolset$ and $toolsetVersion$ tokens -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <!-- Turns off the LNK4099 suppression of the library package -->
+    <AxodoxCommon-HasSymbols>true</AxodoxCommon-HasSymbols>
+    <AxodoxCommon-Symbols>$(MSBuildThisFileDirectory)..\..\lib</AxodoxCommon-Symbols>
+  </PropertyGroup>
+
+  <!--
+    The libraries reference their compiler PDB by name, and the linker looks for it next to the .lib,
+    so the PDB is placed beside the library of the Axodox.Common.Static-vc$toolsetVersion$ package before linking.
+  -->
+  <Target Name="AxodoxCommonStaticCopySymbols" BeforeTargets="Link" Condition="'$(AxodoxCommon-Libraries)'!=''">
+    <PropertyGroup>
+      <AxodoxCommon-SymbolFile>$(AxodoxCommon-Symbols)\$(AxodoxCommon-Runtime)\$(Platform)\$(Configuration)\Axodox.Common.pdb</AxodoxCommon-SymbolFile>
+    </PropertyGroup>
+
+    <Copy SourceFiles="$(AxodoxCommon-SymbolFile)"
+          DestinationFolder="$(AxodoxCommon-Libraries)"
+          SkipUnchangedFiles="true"
+          ContinueOnError="WarnAndContinue"
+          Condition="Exists('$(AxodoxCommon-SymbolFile)')" />
+  </Target>
+</Project>

@@ -1,6 +1,6 @@
 #include "common_includes.h"
 #include "MessagingClient.h"
-#include "Infrastructure/Exceptions.h"
+#include "Infrastructure/Error.h"
 
 using namespace Axodox::Infrastructure;
 using namespace Axodox::Threading;
@@ -92,7 +92,7 @@ namespace Axodox::Networking
       }
       catch (...)
       {
-        _logger.log(log_severity::error, "Failed to connect. Reason: {}", get_exception_message());
+        _logger.log(log_severity::error, "Failed to connect. Reason: {}", get_error_message());
       }
 
       //Destroyed outside the lock: the channel waits for its threads, and their event handlers may call into this client

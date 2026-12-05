@@ -21,11 +21,19 @@ namespace Axodox::Common::Tests
       return base;
     }
 
+    //A directory may still be held for a moment, e.g. by an antivirus scanning its new files, and an exception thrown by the
+    //cleanup would end the whole test run, so a directory which cannot be removed is left in the temp folder
+    static void RemoveTempDir(const path& directory) noexcept
+    {
+      error_code error;
+      remove_all(directory, error);
+    }
+
   public:
     TEST_METHOD(TestRaisesEventWhenFileCreated)
     {
       auto directory = MakeUniqueTempDir(L"create");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directory); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directory); });
 
       array<path, 1> directories{ directory };
       directory_change_monitor monitor{ directories };
@@ -42,7 +50,7 @@ namespace Axodox::Common::Tests
     {
       auto directoryA = MakeUniqueTempDir(L"multiA");
       auto directoryB = MakeUniqueTempDir(L"multiB");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directoryA); remove_all(directoryB); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directoryA); RemoveTempDir(directoryB); });
 
       array<path, 2> directories{ directoryA, directoryB };
       directory_change_monitor monitor{ directories };
@@ -58,7 +66,7 @@ namespace Axodox::Common::Tests
     TEST_METHOD(TestContinuesReportingAfterFirstChange)
     {
       auto directory = MakeUniqueTempDir(L"repeat");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directory); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directory); });
 
       array<path, 1> directories{ directory };
       directory_change_monitor monitor{ directories };
@@ -74,7 +82,7 @@ namespace Axodox::Common::Tests
     TEST_METHOD(TestRaisesEventWhenFileDeleted)
     {
       auto directory = MakeUniqueTempDir(L"repeat");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directory); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directory); });
 
       array<path, 1> directories{ directory };
       directory_change_monitor monitor{ directories };
@@ -90,7 +98,7 @@ namespace Axodox::Common::Tests
     TEST_METHOD(TestRaisesEventWhenFileChanged)
     {
       auto directory = MakeUniqueTempDir(L"repeat");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directory); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directory); });
 
       array<path, 1> directories{ directory };
       directory_change_monitor monitor{ directories };
@@ -108,7 +116,7 @@ namespace Axodox::Common::Tests
     TEST_METHOD(TestRaisesEventWhenFileRenamed)
     {
       auto directory = MakeUniqueTempDir(L"repeat");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directory); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directory); });
 
       array<path, 1> directories{ directory };
       directory_change_monitor monitor{ directories };
@@ -124,7 +132,7 @@ namespace Axodox::Common::Tests
     TEST_METHOD(TestRaisesEventWhenDirectoryCreated)
     {
       auto directory = MakeUniqueTempDir(L"repeat");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directory); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directory); });
 
       array<path, 1> directories{ directory };
       directory_change_monitor monitor{ directories };
@@ -137,7 +145,7 @@ namespace Axodox::Common::Tests
     TEST_METHOD(TestRaisesEventWhenFileInSubDirectoryCreated)
     {
       auto directory = MakeUniqueTempDir(L"repeat");
-      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { remove_all(directory); });
+      auto cleanup = std::shared_ptr<void>(nullptr, [&](void*) { RemoveTempDir(directory); });
 
       array<path, 1> directories{ directory };
       directory_change_monitor monitor{ directories };

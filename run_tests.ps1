@@ -11,6 +11,13 @@ Get-Content "$env:temp\vcvars.txt" | ForEach-Object {
   }
 }
 
+# Restore packages
+Write-Host 'Restoring packages...' -ForegroundColor Magenta
+.\Tools\nuget.exe restore .\Axodox.Common.sln -NonInteractive
+if ($LastExitCode -ne 0) {
+  throw 'Restoring packages failed!'
+}
+
 # Build and run tests
 $coreCount = (Get-CimInstance -Class Win32_ComputerSystem).NumberOfLogicalProcessors
 $configurations = "Release"

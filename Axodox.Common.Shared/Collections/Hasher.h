@@ -37,4 +37,16 @@ namespace Axodox::Collections
 
   template <typename TKey, typename TValue>
   using trivial_map = std::unordered_map<TKey, TValue, trivial_hasher<TKey>, trivial_comparer<TKey>>;
+
+  //Hashes strings, string views and literals alike, so together with std::equal_to<> a container keyed by strings
+  //can be searched by any of them, without allocating a string
+  struct string_hasher
+  {
+    using is_transparent = void;
+
+    size_t operator()(std::string_view value) const noexcept
+    {
+      return std::hash<std::string_view>{}(value);
+    }
+  };
 }

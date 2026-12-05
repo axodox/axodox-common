@@ -91,6 +91,9 @@
 #include <winrt/windows.storage.streams.h>
 #include <winrt/windows.ui.core.h>
 #include <winrt/windows.ui.composition.h>
+
+//windows.h defines GetCurrentTime as a macro, which clashes with the method of the XAML animation types
+#undef GetCurrentTime
 #include <winrt/windows.ui.xaml.controls.h>
 #include <winrt/windows.system.threading.h>
 
@@ -107,12 +110,15 @@
 
 #pragma warning (disable: 4251)
 
-#ifdef AXODOX_COMMON_EXPORT
+//AXODOX_COMMON_STATIC is defined both when building and when consuming the static library
+#if defined(AXODOX_COMMON_STATIC)
+#define AXODOX_COMMON_API
+#elif defined(AXODOX_COMMON_EXPORT)
 #define AXODOX_COMMON_API __declspec(dllexport)
 #else
 #define AXODOX_COMMON_API __declspec(dllimport)
-
-#ifdef PLATFORM_WINDOWS
-#pragma comment (lib,"Axodox.Common.lib")
 #endif
+
+#if !defined(AXODOX_COMMON_EXPORT) && defined(PLATFORM_WINDOWS)
+#pragma comment (lib,"Axodox.Common.lib")
 #endif

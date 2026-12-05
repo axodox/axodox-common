@@ -4,7 +4,7 @@
 
 #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
 #include "NamedPipeMessagingChannel.h"
-#include "Infrastructure/Exceptions.h"
+#include "Infrastructure/Error.h"
 #include "Threading/Win32OverlappedOperation.h"
 
 using namespace Axodox::Infrastructure;
@@ -86,7 +86,7 @@ namespace Axodox::Networking
       }
       catch (...)
       {
-        _logger.log(log_severity::error, "Failed to accept clients. Reason: {}", get_exception_message());
+        _logger.log(log_severity::error, "Failed to accept clients. Reason: {}", get_error_message());
         _stopEvent.wait(1s);
       }
     }

@@ -1,7 +1,7 @@
 #include "common_includes.h"
 #include "MessagingServer.h"
 #include "Collections/Extensions.h"
-#include "Infrastructure/Exceptions.h"
+#include "Infrastructure/Error.h"
 #include "Threading/Parallel.h"
 
 using namespace Axodox::Collections;
@@ -68,7 +68,7 @@ namespace Axodox::Networking
     }
     catch (...)
     {
-      _logger.log(log_severity::error, "Setting up a client failed, disconnecting it. Reason: {}", get_exception_message());
+      _logger.log(log_severity::error, "Setting up a client failed, disconnecting it. Reason: {}", get_error_message());
 
       //Destroyed outside the lock, raising client_disconnected
       unique_ptr<messaging_channel> failedClient;

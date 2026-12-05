@@ -3,7 +3,7 @@
 #include "NamedPipeMessagingChannel.h"
 
 #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
-#include "Infrastructure/Exceptions.h"
+#include "Infrastructure/Error.h"
 #include "Infrastructure/Win32.h"
 #include "Threading/Win32OverlappedOperation.h"
 
@@ -95,7 +95,7 @@ namespace Axodox::Networking
     }
     catch (...)
     {
-      _logger.log(log_severity::error, "Failed to send messages, closing the pipe. Reason: {}", get_exception_message());
+      _logger.log(log_severity::error, "Failed to send messages, closing the pipe. Reason: {}", get_error_message());
     }
 
     _messagesToSend.complete();
@@ -133,7 +133,7 @@ namespace Axodox::Networking
     }
     catch (...)
     {
-      _logger.log(log_severity::error, "Failed to receive messages, closing the pipe. Reason: {}", get_exception_message());
+      _logger.log(log_severity::error, "Failed to receive messages, closing the pipe. Reason: {}", get_error_message());
     }
 
     close();

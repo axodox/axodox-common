@@ -4,6 +4,7 @@
 #include "Collections/AlignedAllocator.h"
 #include "Collections/Hasher.h"
 #include "Collections/ObjectPool.h"
+#include "Collections/OrderedMap.h"
 #include "Collections/ValueBag.h"
 
 #ifdef PLATFORM_WINDOWS

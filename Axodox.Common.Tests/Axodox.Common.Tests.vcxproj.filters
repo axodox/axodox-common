@@ -1,6 +1,9 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Collections">
+      <UniqueIdentifier>{2cbc0fa8-a0f1-459b-bb18-c250dc143a70}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Infrastructure">
       <UniqueIdentifier>{007ea9e8-3f27-533a-82ab-9d98f3663fd5}</UniqueIdentifier>
     </Filter>
@@ -22,10 +25,13 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="common_includes.cpp" />
-    <ClCompile Include="Infrastructure\EventsTest.cpp">
+    <ClCompile Include="Collections\OrderedMapTest.cpp">
+      <Filter>Collections</Filter>
+    </ClCompile>
+    <ClCompile Include="Infrastructure\ErrorTest.cpp">
       <Filter>Infrastructure</Filter>
     </ClCompile>
-    <ClCompile Include="Infrastructure\ExceptionsTest.cpp">
+    <ClCompile Include="Infrastructure\EventsTest.cpp">
       <Filter>Infrastructure</Filter>
     </ClCompile>
     <ClCompile Include="Infrastructure\ExpectedTest.cpp">
@@ -43,7 +49,13 @@
     <ClCompile Include="Infrastructure\TextTest.cpp">
       <Filter>Infrastructure</Filter>
     </ClCompile>
+    <ClCompile Include="Infrastructure\TimeTest.cpp">
+      <Filter>Infrastructure</Filter>
+    </ClCompile>
     <ClCompile Include="Infrastructure\TraitsTest.cpp">
+      <Filter>Infrastructure</Filter>
+    </ClCompile>
+    <ClCompile Include="Infrastructure\ValuePtrTest.cpp">
       <Filter>Infrastructure</Filter>
     </ClCompile>
     <ClCompile Include="Json\JsonTest.cpp">

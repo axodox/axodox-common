@@ -19,6 +19,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Collections\Hasher.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Collections\ObjectPool.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Collections\ObservableExtensions.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Collections\OrderedMap.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Collections\ValueBag.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Graphics\Buffers\ConstantBuffer.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Graphics\Buffers\GraphicsBuffer.h" />
@@ -75,6 +76,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\BufferAllocator.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Concepts.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Environment.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Error.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Expected.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\LifetimeToken.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\NamedEnum.h" />
@@ -114,11 +116,11 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Uuid.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Logger.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Text.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Time.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\ValuePtr.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\DependencyContainer.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\EventAggregator.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Events.h" />
-    <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Exceptions.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Infrastructure\Half.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Networking\Sockets\TcpClient.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Networking\Sockets\TcpListener.h" />
@@ -208,7 +210,7 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\BufferAllocator.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\DependencyContainer.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Environment.cpp" />
-    <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Exceptions.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Error.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\LifetimeToken.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Openable.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Networking\Discovery\Discovery.cpp" />
@@ -236,7 +238,9 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Uuid.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Half.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Logger.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\NamedEnum.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Text.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Infrastructure\Time.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Networking\Sockets\TcpClient.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Networking\Sockets\TcpListener.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)Networking\Sockets\UdpClient.cpp" />

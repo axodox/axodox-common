@@ -52,13 +52,13 @@ namespace Axodox::Infrastructure
       InitializeCopyConstructor<TActual>();
     }
 
-    value_ptr(const value_ptr<TValue>& other) noexcept
+    value_ptr(const value_ptr<TValue>& other)
     {
       *this = other;
     }
 
     template <typename TActual>
-    value_ptr(const value_ptr<TActual>& other) noexcept
+    value_ptr(const value_ptr<TActual>& other)
     {
       *this = other;
     }
@@ -75,7 +75,7 @@ namespace Axodox::Infrastructure
     }
 
     template <typename TActual>
-    value_ptr<TValue>& operator=(const value_ptr<TActual>& other) noexcept
+    value_ptr<TValue>& operator=(const value_ptr<TActual>& other)
     {
       reset();
       if (other._value)
@@ -86,8 +86,10 @@ namespace Axodox::Infrastructure
       return *this;
     }
 
-    value_ptr<TValue>& operator=(const value_ptr<TValue>& other) noexcept
+    value_ptr<TValue>& operator=(const value_ptr<TValue>& other)
     {
+      if (this == &other) return *this;
+
       reset();
       if (other._value)
       {
@@ -192,7 +194,7 @@ namespace Axodox::Infrastructure
     }
 
     template <typename TActual>
-      requires supports_equals<TValue>
+      requires requires(const TValue& a, const TActual& b) { a == b; }
     bool operator==(const value_ptr<TActual>& other) const noexcept
     {
       if (!_value || !other._value) return _value == other._value;
@@ -209,7 +211,7 @@ namespace Axodox::Infrastructure
     }
 
     template <typename TActual>
-      requires supports_not_equals<TValue>
+      requires requires(const TValue& a, const TActual& b) { a != b; }
     bool operator!=(const value_ptr<TActual>& other) const noexcept
     {
       if (!_value || !other._value) return _value != other._value;
@@ -241,7 +243,7 @@ namespace Axodox::Infrastructure
       return _value != nullptr;
     }
 
-    explicit operator std::unique_ptr<TValue>() const& noexcept
+    explicit operator std::unique_ptr<TValue>() const&
     {
       if (_value != nullptr)
       {
@@ -258,7 +260,7 @@ namespace Axodox::Infrastructure
       return std::unique_ptr<TValue>(release());
     }
 
-    explicit operator std::shared_ptr<TValue>() const& noexcept
+    explicit operator std::shared_ptr<TValue>() const&
     {
       if (_value != nullptr)
       {
@@ -270,7 +272,7 @@ namespace Axodox::Infrastructure
       }
     }
 
-    operator std::shared_ptr<TValue>() && noexcept
+    operator std::shared_ptr<TValue>() &&
     {
       return std::shared_ptr<TValue>(release());
     }
