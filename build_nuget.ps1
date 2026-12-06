@@ -100,9 +100,9 @@ foreach ($platform in $platforms) {
 Write-Host 'Creating output directory...' -ForegroundColor Magenta
 New-Item -Path '.\Output' -ItemType Directory -Force | Out-Null
 
-$version = if ($env:PACKAGE_VERSION) { $env:PACKAGE_VERSION } elseif ($env:APPVEYOR_BUILD_VERSION) { $env:APPVEYOR_BUILD_VERSION } else { "1.0.0.0" }
-$branch = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } elseif ($env:APPVEYOR_REPO_BRANCH) { $env:APPVEYOR_REPO_BRANCH } else { "main" }
-$commit = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } elseif ($env:APPVEYOR_REPO_COMMIT) { $env:APPVEYOR_REPO_COMMIT } else { $null }
+$version = if ($env:PACKAGE_VERSION) { $env:PACKAGE_VERSION } else { "1.0.0.0" }
+$branch = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "main" }
+$commit = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } else { $null }
 
 # Static package templates contain $toolset$ and $toolsetVersion$ tokens
 function Read-Template([string]$name) {

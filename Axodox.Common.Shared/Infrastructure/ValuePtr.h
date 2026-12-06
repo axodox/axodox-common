@@ -1,5 +1,5 @@
 #pragma once
-#include "Traits.h"
+#include "Concepts.h"
 
 namespace Axodox::Infrastructure
 {
@@ -203,7 +203,7 @@ namespace Axodox::Infrastructure
     }
 
     bool operator==(const value_ptr<TValue>& other) const noexcept
-      requires requires(const TValue& a) { a == a; }
+      requires supports_equals<TValue>
     {
       if (!_value || !other._value) return _value == other._value;
 
@@ -220,7 +220,7 @@ namespace Axodox::Infrastructure
     }
 
     bool operator!=(const value_ptr<TValue>& other) const noexcept
-      requires requires(const TValue& a) { a != a; }
+      requires supports_not_equals<TValue>
     {
       if (!_value || !other._value) return _value != other._value;
 
@@ -243,7 +243,7 @@ namespace Axodox::Infrastructure
       return _value != nullptr;
     }
 
-    explicit operator std::unique_ptr<TValue>() const
+    explicit operator std::unique_ptr<TValue>() const&
     {
       if (_value != nullptr)
       {
@@ -255,7 +255,12 @@ namespace Axodox::Infrastructure
       }
     }
 
-    explicit operator std::shared_ptr<TValue>() const
+    operator std::unique_ptr<TValue>() && noexcept
+    {
+      return std::unique_ptr<TValue>(release());
+    }
+
+    explicit operator std::shared_ptr<TValue>() const&
     {
       if (_value != nullptr)
       {
@@ -265,6 +270,11 @@ namespace Axodox::Infrastructure
       {
         return nullptr;
       }
+    }
+
+    operator std::shared_ptr<TValue>() &&
+    {
+      return std::shared_ptr<TValue>(release());
     }
 
     ~value_ptr() noexcept

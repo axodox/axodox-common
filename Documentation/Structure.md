@@ -17,7 +17,6 @@ axodox-common/
 ├── Axodox.Common.Static.Symbols.targets MSBuild .targets template of the symbols packages
 ├── build_nuget.ps1             Build + pack script (used locally and by CI)
 ├── run_tests.ps1               Build + run unit tests (used locally and by CI)
-├── appveyor.yml                AppVeyor CI configuration (legacy, DLL package only)
 ├── readme.md / README.md       User-facing documentation
 ├── LICENSE                     MIT license
 ├── .gitignore                  Standard Visual Studio gitignore
@@ -67,6 +66,7 @@ Axodox.Common.Shared/
 │   ├── Axodox.Graphics.h
 │   ├── Axodox.Infrastructure.h
 │   ├── Axodox.Json.h
+│   ├── Axodox.Security.h
 │   ├── Axodox.Storage.h
 │   ├── Axodox.Threading.h
 │   └── Axodox.UI.h
@@ -84,6 +84,7 @@ Axodox.Common.Shared/
 │   └── Helpers.{h,cpp}
 ├── Infrastructure/             Axodox::Infrastructure — foundational utilities (logging, events, DI, traits, UUID, etc.)
 ├── Json/                       Axodox::Json — JSON DOM (json_value / json_object / json_array / …) + json_serializer
+├── Security/                   Axodox::Security — Win32 access control: current-user-only security attributes, ownership checks (desktop only)
 ├── Storage/                    Axodox::Storage — streams, file IO, COM helpers, settings, UWP storage glue
 ├── Threading/                  Axodox::Threading — events, async ops, blocking collection, dispatchers, parallel, thread pool
 └── UI/                         Axodox::UI — minimal Win32 Window wrapper (desktop only)
@@ -99,6 +100,7 @@ Consumers are expected to include the umbrella header for the module they need (
 | `Axodox::Graphics` | [Include/Axodox.Graphics.h](../Axodox.Common.Shared/Include/Axodox.Graphics.h) | Math types are always available; the rest requires `USE_DIRECTX` and `PLATFORM_WINDOWS` |
 | `Axodox::Infrastructure` | [Include/Axodox.Infrastructure.h](../Axodox.Common.Shared/Include/Axodox.Infrastructure.h) | `Win32`, `Half`, `Environment`, `WinRtDependencies` are Windows-only |
 | `Axodox::Json` | [Include/Axodox.Json.h](../Axodox.Common.Shared/Include/Axodox.Json.h) | None |
+| `Axodox::Security` | [Include/Axodox.Security.h](../Axodox.Common.Shared/Include/Axodox.Security.h) | Entire content is Windows desktop-only |
 | `Axodox::Storage` | [Include/Axodox.Storage.h](../Axodox.Common.Shared/Include/Axodox.Storage.h) | `UwpStorage`, `SettingManager`, `ComHelpers` are Windows-only |
 | `Axodox::Threading` | [Include/Axodox.Threading.h](../Axodox.Common.Shared/Include/Axodox.Threading.h) | `UwpThreading`, `BackgroundThread`, `ThreadPool` are Windows-only |
 | `Axodox::UI` | [Include/Axodox.UI.h](../Axodox.Common.Shared/Include/Axodox.UI.h) | Entire content is Windows-only |
@@ -134,7 +136,7 @@ build_nuget.ps1 [-Linkage Dynamic|Static] [-Toolset v143|v145] [-VisualStudio La
 
 `-Linkage Dynamic` (the default) packs [Axodox.Common.nuspec](../Axodox.Common.nuspec). `-Linkage Static` packs two packages from templates, after replacing their `$toolset$` / `$toolsetVersion$` tokens: `Axodox.Common.Static-vc<toolset version>` ([nuspec](../Axodox.Common.Static.nuspec), [targets](../Axodox.Common.Static.targets)) with the libraries, and `Axodox.Common.Static-vc<toolset version>.Symbols` ([nuspec](../Axodox.Common.Static.Symbols.nuspec), [targets](../Axodox.Common.Static.Symbols.targets)) with their PDBs, depending on the exact same version of the former. `-Toolset` defaults to the toolset of the selected Visual Studio (VS 2022 → `v143`, VS 2026 → `v145`); passing another one needs that toolset installed. With both Visual Studio versions installed, `.\build_nuget.ps1 -Linkage Static -VisualStudio 2022` builds the vc143 package locally.
 
-The nuspec is patched during packing to inject the package version (`PACKAGE_VERSION` or `APPVEYOR_BUILD_VERSION`), branch, and commit.
+The nuspec is patched during packing to inject the package version (`PACKAGE_VERSION`), branch, and commit.
 
 ### Layout of the produced NuGet package
 
@@ -196,7 +198,7 @@ Triggers on pushes and pull requests to `main`. A matrix builds each package on 
 
 The static package is only built with v143: toolsets since VS 2015 are binary compatible as long as the final link uses the same or a newer toolset, so v145 (VS 2026) projects link it too. A v145 build (`Axodox.Common.Static-vc145`) can be added back as another matrix entry on `windows-2025-vs2026` with `toolset: v145`.
 
-Each job uploads its `.nupkg` files as an artifact (the static job produces the library and the `.Symbols` package). On `main` only, a `publish` job waits for every build, pushes all packages to nuget.org (trusted publishing via OIDC), and creates a GitHub release with them. [appveyor.yml](../appveyor.yml) still builds the DLL package only.
+Each job uploads its `.nupkg` files as an artifact (the static job produces the library and the `.Symbols` package). On `main` only, a `publish` job waits for every build, pushes all packages to nuget.org (trusted publishing via OIDC), and creates a GitHub release with them.
 
 ## Cross-cutting build-time switches
 

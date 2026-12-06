@@ -16,6 +16,7 @@
 #include <span>
 #include <random>
 #include <sstream>
+#include <fstream>
 #include <set>
 #include <typeindex>
 #include <algorithm>
@@ -50,6 +51,9 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+
+//C runtime
+#include <corecrt_startup.h>
 
 //Direct3D
 #if defined(USE_DIRECTX) || defined(AXODOX_COMMON_EXPORT)
