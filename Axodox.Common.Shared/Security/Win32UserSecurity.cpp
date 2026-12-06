@@ -34,12 +34,13 @@ namespace Axodox::Security
 {
   win32_user_security::win32_user_security()
   {
-    //Grant generic all to the current user and nobody else, with inheritance from the parent blocked
+    //Owned by the current user, who is granted generic all, and nobody else, with inheritance from the parent blocked.
+    //The owner is explicit, as an elevated process would make the Administrators group the owner by default.
     auto tokenUser = get_current_user_token();
 
     wchar_t* sid = nullptr;
     check_bool(ConvertSidToStringSidW(get_user_sid(tokenUser), &sid));
-    auto sddl = std::format(L"D:P(A;;GA;;;{})", sid);
+    auto sddl = std::format(L"O:{0}D:P(A;;GA;;;{0})", sid);
     LocalFree(sid);
 
     check_bool(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &_descriptor, nullptr));
