@@ -40,6 +40,11 @@ namespace Axodox::Common::Tests
       DWORD revision = 0;
       winrt::check_bool(GetSecurityDescriptorControl(descriptor, &control, &revision));
       Assert::IsTrue((control & SE_DACL_PROTECTED) != 0, L"the access list must not inherit entries");
+
+      //The owner is explicit, so it is the current user even in an elevated process, which defaults to Administrators
+      PSID owner = nullptr;
+      winrt::check_bool(GetSecurityDescriptorOwner(descriptor, &owner, &isDefaulted));
+      Assert::IsTrue(owner && EqualSid(owner, userSid) != FALSE, L"the owner must be the current user");
     }
   };
 }
